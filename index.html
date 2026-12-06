@@ -851,6 +851,7 @@
         let menuItems = JSON.parse(JSON.stringify(DEFAULT_MENU));
         let cart = {};
         let selectedSection = 'ALL';
+        let selectedTaste = 'ALL';
         let myOrders = [];
         let activeView = 'menu';
         const LOCK_EXPIRY_MS = 3 * 60 * 60 * 1000;
@@ -989,6 +990,23 @@
             return picks.slice(0, 8);
         }
 
+        // Taste-based menu matching. Keywords are deliberately conservative;
+        // unknown dishes remain visible in ALL mode rather than being mislabelled.
+        function getTasteTags(item) {
+            const n = `${item.nameEn || ''} ${item.nameMr || ''} ${item.nameHi || ''} ${item.category || ''}`.toLowerCase();
+            const tags = [];
+            if (/misal|thecha|kolhapuri|schezwan|chilli|chili|manchurian|65|rassa|spicy|तिखट|झणझणीत|ठेचा|कोल्हापुरी|मिरची|मंचुरियन|शेजवान/.test(n)) tags.push('SPICY');
+            if (/shira|sheera|lassi|ice.?cream|gulab|jamun|kashmiri naan|sweet|milkshake|शिरा|लस्सी|आईसक्रीम|गुलाब|गोड/.test(n)) tags.push('SWEET');
+            if (/paneer|tikka|crispy|bhaji|vada|pakoda|masala dosa|uttapa|biryani|pulao|fry|starter|पनीर|टिक्का|क्रिस्पी|भजी|वडा|बिर्याणी|पुलाव|फ्राय/.test(n)) tags.push('CHATPATA');
+            if (!tags.length) tags.push('MEDIUM');
+            return tags;
+        }
+        function selectTaste(taste) {
+            selectedTaste = taste;
+            renderSmartHub();
+            renderMenu();
+        }
+
         function renderSmartHub() {
             const hub = document.getElementById('smart-hub');
             if (!hub) return;
@@ -1039,6 +1057,14 @@
                         <span class="time-slot-badge">${slotBadge}</span>
                     </div>
                     <p class="greeting-sub">${slotSub}</p>
+                    <div style="font-size:12px;font-weight:900;color:#78350f;margin:8px 0 6px;">😋 ${currentLang === 'en' ? 'Choose your taste' : 'आज तुम्हाला कोणती चव आवडेल?'}</div>
+                    <div class="mood-grid">
+                        <button class="mood-chip ${selectedTaste === 'ALL' ? 'active' : ''}" onclick="selectTaste('ALL')">🍽️ ${currentLang === 'en' ? 'All' : 'सर्व'}</button>
+                        <button class="mood-chip ${selectedTaste === 'CHATPATA' ? 'active' : ''}" onclick="selectTaste('CHATPATA')">🌶️ ${currentLang === 'en' ? 'Chatpata' : 'चटपटा'}</button>
+                        <button class="mood-chip ${selectedTaste === 'SPICY' ? 'active' : ''}" onclick="selectTaste('SPICY')">🔥 ${currentLang === 'en' ? 'Spicy' : 'जास्त तिखट'}</button>
+                        <button class="mood-chip ${selectedTaste === 'MEDIUM' ? 'active' : ''}" onclick="selectTaste('MEDIUM')">🙂 ${currentLang === 'en' ? 'Medium' : 'मध्यम'}</button>
+                        <button class="mood-chip ${selectedTaste === 'SWEET' ? 'active' : ''}" onclick="selectTaste('SWEET')">🍯 ${currentLang === 'en' ? 'Sweet' : 'गोड'}</button>
+                    </div>
                     <div class="mood-grid">${moodHtml}</div>
                     ${recItems.length > 0 ? `<div class="rec-strip"><div class="rec-strip-title">${recTitle}</div><div class="rec-cards-row">${recHtml}</div></div>` : ''}
                 </div>
@@ -1409,14 +1435,38 @@
 
                 const rows = (ord.items || []).map(i => {
                     const full = menuItems.find(m => m.id === i.id) || i;
-                    return `<div class="ordered-item-row">
-                        <span>• ${escapeHTML(getDishPrimaryName(full))} <b>x ${i.qty}</b></span>
-                        <span><b>₹${i.price * i.qty}</b></span>
+                    const canEdit = ['PENDING','ACCEPTED'].includes(ord.status);
+                    return `<div class="ordered-item-row" style="display:block;">
+                        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+                            <span>• ${escapeHTML(getDishPrimaryName(full))} <b>x ${i.qty}</b></span>
+                            <span><b>₹${i.price * i.qty}</b></span>
+                        </div>
+                        ${i.note ? `<div style="font-size:12px;color:#92400e;margin:3px 0;">📝 ${escapeHTML(i.note)}</div>` : ''}
+                        ${canEdit ? `<div style="display:flex;gap:7px;align-items:center;justify-content:flex-end;margin:5px 0;">
+                            <button class="qty-btn" onclick="changePlacedItemQty('${escapeHTML(ord.key)}', ${Number(i.id)}, -1)">−</button>
+                            <span style="font-size:12px;color:#64748b;">${currentLang === 'en' ? 'Change quantity' : 'प्रमाण कमी / जास्त करा'}</span>
+                            <button class="qty-btn" onclick="changePlacedItemQty('${escapeHTML(ord.key)}', ${Number(i.id)}, 1)">+</button>
+                            <button class="qty-btn" style="background:#fee2e2;color:#b91c1c;" onclick="removePlacedItem('${escapeHTML(ord.key)}', ${Number(i.id)})">✕</button>
+                        </div>` : ''}
                     </div>`;
                 }).join('');
 
-                const cancelBtnHtml = (ord.status === 'PENDING')
-                    ? `<button id="cancel-btn-${escapeHTML(ord.key)}" class="cancel-order-btn" onclick="cancelCustomerOrder('${escapeHTML(ord.key)}')">${t('cancelOrderBtn')}</button>`
+                const orderAgeMs = Math.max(0, Date.now() - Number(ord.createdAt || Date.now()));
+                const canCancelByTime = orderAgeMs < 5 * 60 * 1000 && ord.status === 'PENDING';
+                let progressMessage = '';
+                if (['READY','PREPARED','COMPLETED','SERVED'].includes(ord.status)) {
+                    progressMessage = '✅ तुमची ऑर्डर तयार झाली आहे.';
+                } else if (['PREPARING','IN_PROGRESS'].includes(ord.status)) {
+                    progressMessage = '👨‍🍳 तुमची ऑर्डर तयार होत आहे.';
+                } else if (orderAgeMs < 5 * 60 * 1000) {
+                    progressMessage = '⏳ ऑर्डर किचनकडे पाठवली आहे. पहिल्या ५ मिनिटांत रद्द करू शकता.';
+                } else if (orderAgeMs < 10 * 60 * 1000) {
+                    progressMessage = '👨‍🍳 ऑर्डर किचनमध्ये प्रक्रियेत आहे. ५ मिनिटांनंतर रद्द करता येणार नाही.';
+                } else {
+                    progressMessage = '🍽️ ऑर्डरची तयारी सुरू असू शकते. रद्द करण्यासाठी आता वेटरशी संपर्क करा.';
+                }
+                const cancelBtnHtml = canCancelByTime
+                    ? `<button id="cancel-btn-${escapeHTML(ord.key)}" data-cancel-created="${Number(ord.createdAt || 0)}" class="cancel-order-btn" onclick="cancelCustomerOrder('${escapeHTML(ord.key)}')">${t('cancelOrderBtn')}</button>`
                     : '';
 
                 return `
@@ -1428,6 +1478,7 @@
                                 <span class="status-pill ${stClass}">${stText}</span>
                             </div>
                         </div>
+                        <div style="margin:8px 0;padding:9px 11px;border-radius:9px;background:#fff7ed;color:#9a3412;font-size:12px;font-weight:700;">${progressMessage}</div>
                         <div>${rows}</div>
                         <div class="my-order-foot">
                             <span>${t('orderAmt')}</span>
@@ -1448,33 +1499,70 @@
             container.innerHTML = summaryHtml + cardsHtml;
         }
 
+        function savePlacedOrderItems(orderKey, nextItems) {
+            const order = myOrders.find(o => o.key === orderKey);
+            if (!order || !['PENDING','ACCEPTED'].includes(order.status)) {
+                alert(currentLang === 'en' ? 'Items can no longer be changed. Please call the waiter.' : 'आता या ऑर्डरमध्ये बदल करता येणार नाही. कृपया वेटरला सांगा.');
+                return;
+            }
+            if (!nextItems.length) {
+                if (confirm(currentLang === 'en' ? 'Remove all items and cancel this order?' : 'सर्व आयटम काढून ही ऑर्डर रद्द करायची का?')) cancelCustomerOrder(orderKey);
+                return;
+            }
+            const total = nextItems.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+            db.ref('qr_orders/' + orderKey).update({
+                items: nextItems, total, updatedAt: Date.now(),
+                customerModifiedAt: Date.now(), customerModified: true
+            }).then(() => {
+                // Firebase listener refreshes customer screen and the connected POS/main software.
+            }).catch(() => alert(t('alertNetErr')));
+        }
+        function changePlacedItemQty(orderKey, itemId, delta) {
+            const order = myOrders.find(o => o.key === orderKey); if (!order) return;
+            const next = (order.items || []).map(i => ({...i}));
+            const item = next.find(i => String(i.id) === String(itemId)); if (!item) return;
+            item.qty = Number(item.qty || 0) + delta;
+            const filtered = next.filter(i => i.qty > 0);
+            savePlacedOrderItems(orderKey, filtered);
+        }
+        function removePlacedItem(orderKey, itemId) {
+            const order = myOrders.find(o => o.key === orderKey); if (!order) return;
+            if (!confirm(currentLang === 'en' ? 'Remove this item from your order?' : 'हा आयटम ऑर्डरमधून काढायचा का?')) return;
+            const next = (order.items || []).filter(i => String(i.id) !== String(itemId));
+            savePlacedOrderItems(orderKey, next);
+        }
+
         function cancelCustomerOrder(orderKey) {
             if (!orderKey) return;
+            const localOrder = myOrders.find(o => o.key === orderKey);
+            if (!localOrder || localOrder.status !== 'PENDING' || Date.now() - Number(localOrder.createdAt || 0) >= 5 * 60 * 1000) {
+                alert('५ मिनिटांनंतर ऑर्डर रद्द करता येणार नाही. कृपया वेटरशी संपर्क करा.');
+                renderMyOrders();
+                return;
+            }
             if (!confirm(t('cancelConfirm'))) return;
 
             const btn = document.getElementById('cancel-btn-' + orderKey);
-            if (btn) {
-                btn.disabled = true;
-                btn.innerText = t('cancellingOrder');
-            }
+            if (btn) { btn.disabled = true; btn.innerText = t('cancellingOrder'); }
 
-            db.ref('qr_orders/' + orderKey).update({
-                status: 'CANCELLED',
-                cancelledBy: 'CUSTOMER',
-                cancelledAt: Date.now()
-            }).then(() => {
-                const remainingActive = myOrders.filter(o =>
-                    o.key !== orderKey && o.status !== 'REJECTED' && o.status !== 'CANCELLED'
-                );
-                if (remainingActive.length === 0) {
-                    db.ref('table_locks/' + currentTable).remove().catch(() => {});
+            // Re-check on Firebase atomically so a late click cannot cancel an older order.
+            db.ref('qr_orders/' + orderKey).transaction(current => {
+                if (!current || current.status !== 'PENDING' || Date.now() - Number(current.createdAt || 0) >= 5 * 60 * 1000) return;
+                current.status = 'CANCELLED';
+                current.cancelledBy = 'CUSTOMER';
+                current.cancelledAt = Date.now();
+                return current;
+            }).then(result => {
+                if (!result.committed) {
+                    alert('५ मिनिटांची वेळ संपली आहे किंवा ऑर्डरची प्रक्रिया सुरू झाली आहे. आता ऑर्डर रद्द करता येणार नाही.');
+                    renderMyOrders();
+                    return;
                 }
+                const remainingActive = myOrders.filter(o => o.key !== orderKey && o.status !== 'REJECTED' && o.status !== 'CANCELLED');
+                if (remainingActive.length === 0) db.ref('table_locks/' + currentTable).remove().catch(() => {});
             }).catch(() => {
                 alert(t('alertNetErr'));
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerText = t('cancelOrderBtn');
-                }
+                if (btn) { btn.disabled = false; btn.innerText = t('cancelOrderBtn'); }
             });
         }
 
@@ -1495,6 +1583,10 @@
             document.querySelectorAll('.timer-pill[data-created]').forEach(el => {
                 const ts = parseInt(el.getAttribute('data-created'), 10);
                 if (ts) el.innerText = '⏱️ ' + formatElapsed(ts);
+            });
+            document.querySelectorAll('[data-cancel-created]').forEach(btn => {
+                const ts = Number(btn.getAttribute('data-cancel-created') || 0);
+                if (ts && Date.now() - ts >= 5 * 60 * 1000) btn.remove();
             });
         }, 1000);
 
@@ -1554,6 +1646,7 @@
             let filtered = menuItems.filter(item => {
                 const secOk = itemMatchesSection(item, selectedSection);
                 if (!secOk) return false;
+                if (selectedTaste !== 'ALL' && !getTasteTags(item).includes(selectedTaste)) return false;
                 if (!q) return true;
                 return (item.nameEn || '').toLowerCase().includes(q) ||
                        (item.nameMr || '').toLowerCase().includes(q) ||
@@ -1665,6 +1758,10 @@
             if (document.getElementById('cart-modal').classList.contains('open')) renderCartModal();
         }
 
+        function setCartNote(id, value) {
+            if (cart[id]) cart[id].note = value;
+        }
+
         function updateCartBar() {
             const items = Object.values(cart);
             const totalQty = items.reduce((s, i) => s + i.qty, 0);
@@ -1698,9 +1795,10 @@
             list.innerHTML = items.map(i => {
                 total += i.price * i.qty;
                 return `<div class="cart-row">
-                    <div>
+                    <div style="flex:1;min-width:0;padding-right:8px;">
                         <div style="font-weight:800; font-size:14px;">${escapeHTML(getDishPrimaryName(i))}</div>
                         <div style="font-size:12px; color:#64748b;">₹${i.price} x ${i.qty} = <b>₹${i.price * i.qty}</b></div>
+                        <textarea class="input-field" rows="2" placeholder="${currentLang === 'en' ? 'Special note (e.g. no tomato, less spicy, make 4 bowls)' : 'विशेष सूचना (उदा. टोमॅटो नको, कमी तिखट, २ ऐवजी ४ बाऊल)'}" style="margin-top:6px;min-height:54px;resize:vertical;" oninput="setCartNote(${i.id}, this.value)">${escapeHTML(i.note || '')}</textarea>
                     </div>
                     <div class="qty-box">
                         <button class="qty-btn" onclick="changeQty(${i.id}, -1)">-</button>
@@ -1737,8 +1835,10 @@
                 total: total,
                 items: items.map(i => ({
                     id: i.id, code: i.code || '', nameEn: i.nameEn, nameMr: i.nameMr,
-                    price: i.price, category: i.category, type: i.type || 'Normal', qty: i.qty
-                }))
+                    price: i.price, category: i.category, type: i.type || 'Normal', qty: i.qty, note: i.note || ''
+                })),
+                tastePreference: selectedTaste,
+                updatedAt: Date.now()
             };
 
             // Lock table ONLY when customer confirms order
