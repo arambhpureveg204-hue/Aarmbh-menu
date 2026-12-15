@@ -257,9 +257,10 @@
         <div class="pin-card">
             <div class="pin-logo">HA</div>
             <h2 style="margin:0 0 4px; font-size:20px; font-weight:900; color:#0f172a;">Arambh Captain POS</h2>
-            <p style="margin:0 0 16px; font-size:12px; color:#64748b; font-weight:700;">Enter Owner / Staff PIN (1234 or 0000)</p>
-            <input type="password" id="pin-input" class="pin-input" maxlength="8" placeholder="****" onkeyup="if(event.key==='Enter') checkPin()">
-            <button class="pin-btn" onclick="checkPin()">🔓 Login</button>
+            <p id="pin-prompt-sub" style="margin:0 0 16px; font-size:12px; color:#64748b; font-weight:700;">Enter Captain Security PIN</p>
+            <input type="password" id="pin-input" class="pin-input" maxlength="8" placeholder="••••" onkeyup="if(event.key==='Enter') checkPin()">
+            <button id="pin-login-btn" class="pin-btn" onclick="checkPin()">🔓 Login</button>
+            <p id="pin-lock-msg" style="margin:10px 0 0; font-size:11px; color:#dc2626; font-weight:800; display:none;"></p>
         </div>
     </div>
 
@@ -274,6 +275,7 @@
             </div>
             <div class="hdr-actions">
                 <button class="hdr-btn" onclick="forceSyncMenu()" title="Sync latest menu from PC">🔄 Sync</button>
+                <button class="hdr-btn" onclick="openChangePinModal()" title="Change Captain Login PIN">🔑 PIN</button>
                 <button class="hdr-btn" onclick="logoutCaptain()">🚪 Logout</button>
             </div>
         </div>
@@ -281,6 +283,10 @@
 
     <!-- VIEW 1: FLOOR PLAN -->
     <main id="floor-view" class="wrap">
+        <div id="default-pin-warning" style="display:none;background:#fee2e2;border:1.5px solid #ef4444;color:#991b1b;padding:10px 12px;border-radius:12px;margin-bottom:12px;font-size:12px;font-weight:800;justify-content:space-between;align-items:center;gap:8px;">
+            <span>⚠️ Default PIN active! Set a private PIN now so outsiders cannot place orders.</span>
+            <button onclick="openChangePinModal()" style="background:#dc2626;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;">🔑 Set PIN</button>
+        </div>
         <div id="captain-offer-banner" style="display:none;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f;padding:10px 12px;border-radius:12px;margin-bottom:12px;font-size:12.5px;font-weight:800;"></div>
 
         <div class="sec-card">
@@ -365,6 +371,31 @@
         </div>
     </div>
 
+    <!-- CHANGE CAPTAIN PIN MODAL -->
+    <div id="change-pin-modal" class="modal-bg" style="align-items:center;padding:16px;">
+        <div class="modal-sheet" style="border-radius:20px;max-width:380px;">
+            <div class="modal-head">
+                <span style="font-weight:900;font-size:15px;">🔑 Change Captain Security PIN</span>
+                <button onclick="closeChangePinModal()" style="background:none;border:none;color:#fff;font-size:24px;cursor:pointer;">&times;</button>
+            </div>
+            <div class="modal-body" style="padding:16px;">
+                <p style="margin:0 0 12px;font-size:12px;color:#475569;font-weight:600;line-height:1.4;">
+                    Changing this PIN will update security across <b>all mobile devices</b> and automatically log out old sessions.
+                </p>
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#334155;margin-bottom:4px;">Current PIN</label>
+                <input type="password" id="old-cap-pin" maxlength="8" placeholder="Enter current PIN" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:15px;font-weight:800;margin-bottom:10px;outline:none;">
+
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#334155;margin-bottom:4px;">New Secret PIN (4 to 8 digits)</label>
+                <input type="password" id="new-cap-pin" maxlength="8" placeholder="e.g. 7845" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:15px;font-weight:800;margin-bottom:10px;outline:none;">
+
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#334155;margin-bottom:4px;">Confirm New PIN</label>
+                <input type="password" id="confirm-cap-pin" maxlength="8" placeholder="Re-enter new PIN" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:15px;font-weight:800;margin-bottom:14px;outline:none;" onkeyup="if(event.key==='Enter') saveNewCaptainPin()">
+
+                <button id="save-cap-pin-btn" class="pin-btn" onclick="saveNewCaptainPin()">💾 Save New Security PIN</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         const firebaseConfig = {
             apiKey: "AIzaSyALS7A1cvqSmT9w1n_AVD0o4Yk7zIHuvMo",
@@ -381,8 +412,9 @@
         const db = firebase.database();
 
         const DEFAULT_MENU = [{"id": 1, "code": "1", "nameEn": "Shabudana Khichadi", "nameMr": "शाबुदाणा खिचडी", "category": "नाश्ता", "price": 80, "type": "Normal", "available": true}, {"id": 2, "code": "2", "nameEn": "Misal", "nameMr": "मिसळ", "category": "नाश्ता", "price": 100, "type": "Normal", "available": true}, {"id": 3, "code": "3", "nameEn": "Pohe", "nameMr": "पोहे", "category": "नाश्ता", "price": 50, "type": "Normal", "available": true}, {"id": 4, "code": "4", "nameEn": "Rassa Vada", "nameMr": "रस्सा वडा", "category": "नाश्ता", "price": 80, "type": "Normal", "available": true}, {"id": 5, "code": "5", "nameEn": "Vada Pav", "nameMr": "वडा पाव", "category": "नाश्ता", "price": 30, "type": "Normal", "available": true}, {"id": 6, "code": "6", "nameEn": "Upama", "nameMr": "उपमा", "category": "नाश्ता", "price": 60, "type": "Normal", "available": true}, {"id": 7, "code": "7", "nameEn": "Gode Shira", "nameMr": "गोड शिरा", "category": "नाश्ता", "price": 60, "type": "Normal", "available": true}, {"id": 8, "code": "8", "nameEn": "Khekada Bhaji", "nameMr": "खेकडा भजी", "category": "नाश्ता", "price": 100, "type": "Normal", "available": true}, {"id": 9, "code": "9", "nameEn": "Kanda Bhaji", "nameMr": "कांदा भजी", "category": "नाश्ता", "price": 80, "type": "Normal", "available": true}, {"id": 10, "code": "10", "nameEn": "Tea", "nameMr": "चहा", "category": "चहा / कॉफी", "price": 20, "type": "Normal", "available": true}, {"id": 11, "code": "11", "nameEn": "Coffee", "nameMr": "कॉफी", "category": "चहा / कॉफी", "price": 30, "type": "Normal", "available": true}, {"id": 12, "code": "12", "nameEn": "Milk", "nameMr": "दूध", "category": "चहा / कॉफी", "price": 30, "type": "Normal", "available": true}, {"id": 13, "code": "13", "nameEn": "Black Tea", "nameMr": "ब्लॅक टी", "category": "चहा / कॉफी", "price": 20, "type": "Normal", "available": true}, {"id": 14, "code": "14", "nameEn": "Green Tea", "nameMr": "ग्रीन टी", "category": "चहा / कॉफी", "price": 30, "type": "Normal", "available": true}, {"id": 15, "code": "15", "nameEn": "Black Coffee", "nameMr": "ब्लॅक कॉफी", "category": "चहा / कॉफी", "price": 30, "type": "Normal", "available": true}, {"id": 16, "code": "16", "nameEn": "Idli Sambar", "nameMr": "इडली सांबर", "category": "साऊथ इंडियन", "price": 100, "type": "Normal", "available": true}, {"id": 17, "code": "17", "nameEn": "Medu Vada", "nameMr": "मेंदू वडा", "category": "साऊथ इंडियन", "price": 120, "type": "Normal", "available": true}, {"id": 18, "code": "18", "nameEn": "Batata Vada Sambar", "nameMr": "बटाटा वडा सांबर", "category": "साऊथ इंडियन", "price": 100, "type": "Normal", "available": true}, {"id": 19, "code": "19", "nameEn": "Mix Vada Sambar", "nameMr": "मिक्स वडा सांबर", "category": "साऊथ इंडियन", "price": 100, "type": "Normal", "available": true}, {"id": 20, "code": "20", "nameEn": "Sada Dosa", "nameMr": "साधा डोसा", "category": "साऊथ इंडियन", "price": 100, "type": "Normal", "available": true}, {"id": 21, "code": "21", "nameEn": "Masala Dosa", "nameMr": "मसाला डोसा", "category": "साऊथ इंडियन", "price": 100, "type": "Normal", "available": true}, {"id": 22, "code": "22", "nameEn": "Paper Dosa", "nameMr": "पेपर डोसा", "category": "साऊथ इंडियन", "price": 150, "type": "Normal", "available": true}, {"id": 23, "code": "23", "nameEn": "Cheese Sada Dosa", "nameMr": "चिज साधा डोसा", "category": "साऊथ इंडियन", "price": 120, "type": "Normal", "available": true}, {"id": 24, "code": "24", "nameEn": "Cheese Masala Dosa", "nameMr": "चिज मसाला डोसा", "category": "साऊथ इंडियन", "price": 130, "type": "Normal", "available": true}, {"id": 25, "code": "25", "nameEn": "Cheese Schezwan Dosa", "nameMr": "चिज शेजवान डोसा", "category": "साऊथ इंडियन", "price": 130, "type": "Normal", "available": true}, {"id": 26, "code": "26", "nameEn": "Onion Uttapa", "nameMr": "ओनियन उत्तपा", "category": "साऊथ इंडियन", "price": 110, "type": "Normal", "available": true}, {"id": 27, "code": "27", "nameEn": "Onion Tomato Uttapa", "nameMr": "ओनियन टोमॅटो उत्तपा", "category": "साऊथ इंडियन", "price": 110, "type": "Normal", "available": true}, {"id": 28, "code": "28", "nameEn": "Masala Uttapa", "nameMr": "मसाला उत्तपा", "category": "साऊथ इंडियन", "price": 120, "type": "Normal", "available": true}, {"id": 29, "code": "29", "nameEn": "Mysore Masala Dosa", "nameMr": "मैसुर मसाला डोसा", "category": "साऊथ इंडियन", "price": 120, "type": "Normal", "available": true}, {"id": 30, "code": "30", "nameEn": "Manchow Soup", "nameMr": "मनचाव सुप", "category": "स्टार्टर्स", "price": 90, "type": "Normal", "available": true}, {"id": 31, "code": "31", "nameEn": "Tomato Soup", "nameMr": "टोमॅटो सुप", "category": "स्टार्टर्स", "price": 90, "type": "Normal", "available": true}, {"id": 32, "code": "32", "nameEn": "Roasted Papad", "nameMr": "रोस्ट पापड", "category": "स्टार्टर्स", "price": 20, "type": "Normal", "available": true}, {"id": 33, "code": "33", "nameEn": "Fry Papad (Udid)", "nameMr": "फ्राय पापड (उडीद)", "category": "स्टार्टर्स", "price": 30, "type": "Normal", "available": true}, {"id": 34, "code": "34", "nameEn": "Masala Papad (Nagli)", "nameMr": "मसाला पापड (नागली)", "category": "स्टार्टर्स", "price": 50, "type": "Normal", "available": true}, {"id": 35, "code": "35", "nameEn": "Masala Papad (Plain)", "nameMr": "मसाला पापड (साधा)", "category": "स्टार्टर्स", "price": 50, "type": "Normal", "available": true}, {"id": 36, "code": "36", "nameEn": "Shindi Papad", "nameMr": "शिंदी पापड", "category": "स्टार्टर्स", "price": 70, "type": "Normal", "available": true}, {"id": 37, "code": "37", "nameEn": "Fry Papad (Plain)", "nameMr": "फ्राय पापड (साधा)", "category": "स्टार्टर्स", "price": 30, "type": "Normal", "available": true}, {"id": 38, "code": "38", "nameEn": "Paneer Tikka Dry", "nameMr": "पनीर टिक्का ड्राय", "category": "स्टार्टर्स", "price": 200, "type": "Normal", "available": true}, {"id": 39, "code": "39", "nameEn": "Kothimbir Vadi", "nameMr": "कोथंबिर वडी", "category": "स्टार्टर्स", "price": 150, "type": "Normal", "available": true}, {"id": 40, "code": "40", "nameEn": "Aloo Vadi", "nameMr": "आलु वडी", "category": "स्टार्टर्स", "price": 150, "type": "Normal", "available": true}, {"id": 41, "code": "41", "nameEn": "Hara Bhara Kabab", "nameMr": "हराभरा कबाब", "category": "स्टार्टर्स", "price": 180, "type": "Normal", "available": true}, {"id": 42, "code": "42", "nameEn": "Veg Crispy", "nameMr": "व्हेज क्रिस्पी", "category": "स्टार्टर्स", "price": 180, "type": "Normal", "available": true}, {"id": 43, "code": "43", "nameEn": "Soyabean Chilli", "nameMr": "सोयाबीन चिल्ली", "category": "स्टार्टर्स", "price": 160, "type": "Normal", "available": true}, {"id": 44, "code": "44", "nameEn": "Paneer Chilli", "nameMr": "पनीर चिल्ली", "category": "स्टार्टर्स", "price": 200, "type": "Normal", "available": true}, {"id": 45, "code": "45", "nameEn": "Paneer Crispy", "nameMr": "पनीर क्रिस्पी", "category": "स्टार्टर्स", "price": 200, "type": "Normal", "available": true}, {"id": 46, "code": "46", "nameEn": "Veg Manchurian (Dry)", "nameMr": "व्हेज मंचुरियन (ड्राय)", "category": "स्टार्टर्स", "price": 200, "type": "Normal", "available": true}, {"id": 47, "code": "47", "nameEn": "Mushroom Chilli", "nameMr": "मशरुम चिल्ली", "category": "स्टार्टर्स", "price": 190, "type": "Normal", "available": true}, {"id": 48, "code": "48", "nameEn": "Veg 65", "nameMr": "व्हेज ६५", "category": "स्टार्टर्स", "price": 180, "type": "Normal", "available": true}, {"id": 49, "code": "49", "nameEn": "Mushroom Manchurian", "nameMr": "मशरुम मंचुरियन", "category": "स्टार्टर्स", "price": 200, "type": "Normal", "available": true}, {"id": 50, "code": "50", "nameEn": "Paneer 65", "nameMr": "पनीर ६५", "category": "स्टार्टर्स", "price": 200, "type": "Normal", "available": true}, {"id": 51, "code": "51", "nameEn": "Paneer Satay", "nameMr": "पनीर साठे", "category": "स्टार्टर्स", "price": 210, "type": "Normal", "available": true}, {"id": 52, "code": "52", "nameEn": "Veg Manchurian (Gravy)", "nameMr": "व्हेज मंचुरियन (ग्रेव्ही)", "category": "स्टार्टर्स", "price": 190, "type": "Normal", "available": true}, {"id": 53, "code": "53", "nameEn": "Mix Veg", "nameMr": "मिक्स व्हेज", "category": "पंजाबी डिशेस", "price": 180, "type": "Normal", "available": true}, {"id": 54, "code": "54", "nameEn": "Veg Kolhapuri", "nameMr": "व्हेज कोल्हापुरी", "category": "पंजाबी डिशेस", "price": 190, "type": "Normal", "available": true}, {"id": 55, "code": "55", "nameEn": "Veg Kheema Masala", "nameMr": "व्हेज खिमा मसाला", "category": "पंजाबी डिशेस", "price": 190, "type": "Normal", "available": true}, {"id": 56, "code": "56", "nameEn": "Veg Jaipuri", "nameMr": "व्हेज जयपुरी", "category": "पंजाबी डिशेस", "price": 200, "type": "Normal", "available": true}, {"id": 57, "code": "57", "nameEn": "Veg Koliwada", "nameMr": "व्हेज कोलीवाडा", "category": "पंजाबी डिशेस", "price": 190, "type": "Normal", "available": true}, {"id": 58, "code": "58", "nameEn": "Veg Maratha", "nameMr": "व्हेज मराठा", "category": "पंजाबी डिशेस", "price": 220, "type": "Normal", "available": true}, {"id": 59, "code": "59", "nameEn": "Veg Bhuna", "nameMr": "व्हेज भुना", "category": "पंजाबी डिशेस", "price": 200, "type": "Normal", "available": true}, {"id": 60, "code": "60", "nameEn": "Veg Lahori", "nameMr": "व्हेज लाहुरी", "category": "पंजाबी डिशेस", "price": 220, "type": "Normal", "available": true}, {"id": 61, "code": "61", "nameEn": "Veg Tawa", "nameMr": "व्हेज तवा", "category": "पंजाबी डिशेस", "price": 200, "type": "Normal", "available": true}, {"id": 62, "code": "62", "nameEn": "Veg Hyderabadi (Green)", "nameMr": "व्हेज हैद्राबादी (ग्रीन)", "category": "पंजाबी डिशेस", "price": 220, "type": "Normal", "available": true}, {"id": 63, "code": "63", "nameEn": "Veg Angara", "nameMr": "व्हेज अंगारा", "category": "पंजाबी डिशेस", "price": 220, "type": "Normal", "available": true}, {"id": 64, "code": "64", "nameEn": "Veg Patiala", "nameMr": "व्हेज पटियाला", "category": "पंजाबी डिशेस", "price": 220, "type": "Normal", "available": true}, {"id": 65, "code": "65", "nameEn": "Veg Maharaja", "nameMr": "व्हेज महाराजा", "category": "पंजाबी डिशेस", "price": 230, "type": "Normal", "available": true}, {"id": 66, "code": "66", "nameEn": "Malai Kofta (Sweet)", "nameMr": "मलाई कोफ्ता स्वीट", "category": "पंजाबी डिशेस", "price": 230, "type": "Normal", "available": true}, {"id": 67, "code": "67", "nameEn": "Kaju Masala", "nameMr": "काजू मसाला", "category": "पंजाबी डिशेस", "price": 210, "type": "Normal", "available": true}, {"id": 68, "code": "68", "nameEn": "Kaju Curry (Sweet)", "nameMr": "काजू करी (स्वीट)", "category": "पंजाबी डिशेस", "price": 220, "type": "Normal", "available": true}, {"id": 69, "code": "69", "nameEn": "Veg Kofta", "nameMr": "व्हेज कोफ्ता", "category": "पंजाबी डिशेस", "price": 230, "type": "Normal", "available": true}, {"id": 70, "code": "70", "nameEn": "Veg Kadai", "nameMr": "व्हेज कढाई", "category": "पंजाबी डिशेस", "price": 200, "type": "Normal", "available": true}, {"id": 71, "code": "71", "nameEn": "Soyabean Dry", "nameMr": "सोयाबीन ड्राय", "category": "पंजाबी डिशेस", "price": 150, "type": "Normal", "available": true}, {"id": 72, "code": "72", "nameEn": "Kabuli Chana Masala", "nameMr": "काबुली चना मसाला", "category": "पंजाबी डिशेस", "price": 150, "type": "Normal", "available": true}, {"id": 73, "code": "73", "nameEn": "Mashroom Masala", "nameMr": "मशरुम मसाला", "category": "मशरुम स्पेशल", "price": 200, "type": "Normal", "available": true}, {"id": 74, "code": "74", "nameEn": "Mashroom Tikka Masala", "nameMr": "मशरुम टिक्का मसाला", "category": "मशरुम स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 75, "code": "75", "nameEn": "Mashroom Butter Masala", "nameMr": "मशरुम बटर मसाला", "category": "मशरुम स्पेशल", "price": 210, "type": "Normal", "available": true}, {"id": 76, "code": "76", "nameEn": "Mashroom Hyderabadi", "nameMr": "मशरुम हैद्राबादी", "category": "मशरुम स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 77, "code": "77", "nameEn": "Paneer Masala", "nameMr": "पनीर मसाला", "category": "पनीर स्पेशल", "price": 200, "type": "Normal", "available": true}, {"id": 78, "code": "78", "nameEn": "Palak Paneer", "nameMr": "पालक पनीर", "category": "पनीर स्पेशल", "price": 200, "type": "Normal", "available": true}, {"id": 79, "code": "79", "nameEn": "Paneer Maharaja", "nameMr": "पनीर महाराजा", "category": "पनीर स्पेशल", "price": 270, "type": "Normal", "available": true}, {"id": 80, "code": "80", "nameEn": "Tawa Paneer", "nameMr": "तवा पनीर", "category": "पनीर स्पेशल", "price": 210, "type": "Normal", "available": true}, {"id": 81, "code": "81", "nameEn": "Paneer Bhurji", "nameMr": "पनीर भुर्जी", "category": "पनीर स्पेशल", "price": 230, "type": "Normal", "available": true}, {"id": 82, "code": "82", "nameEn": "Paneer Tikka Masala", "nameMr": "पनीर टिक्का मसाला", "category": "पनीर स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 83, "code": "83", "nameEn": "Paneer Butter Masala", "nameMr": "पनीर बटर मसाला", "category": "पनीर स्पेशल", "price": 230, "type": "Normal", "available": true}, {"id": 84, "code": "84", "nameEn": "Paneer Patiyala", "nameMr": "पनीर पटीयाला", "category": "पनीर स्पेशल", "price": 240, "type": "Normal", "available": true}, {"id": 85, "code": "85", "nameEn": "Paneer Lababdar", "nameMr": "पनीर लबाबदार", "category": "पनीर स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 86, "code": "86", "nameEn": "Paneer Lachedar", "nameMr": "पनीर लच्छेदार", "category": "पनीर स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 87, "code": "87", "nameEn": "Paneer Angara", "nameMr": "पनीर अंगारा", "category": "पनीर स्पेशल", "price": 250, "type": "Normal", "available": true}, {"id": 88, "code": "88", "nameEn": "Paneer Kofta", "nameMr": "पनीर कोफ्ता", "category": "पनीर स्पेशल", "price": 250, "type": "Normal", "available": true}, {"id": 89, "code": "89", "nameEn": "Paneer Kheema Masala", "nameMr": "पनीर खिमा मसाला", "category": "पनीर स्पेशल", "price": 210, "type": "Normal", "available": true}, {"id": 90, "code": "90", "nameEn": "Paneer Pasanda", "nameMr": "पनीर पसंदा", "category": "पनीर स्पेशल", "price": 260, "type": "Normal", "available": true}, {"id": 91, "code": "91", "nameEn": "Paneer Bhuna", "nameMr": "पनीर भुना", "category": "पनीर स्पेशल", "price": 210, "type": "Normal", "available": true}, {"id": 92, "code": "92", "nameEn": "Paneer Kadai", "nameMr": "पनीर कढाई", "category": "पनीर स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 93, "code": "93", "nameEn": "Kaju Paneer Butter Masala", "nameMr": "काजु पनीर बटर मसाला", "category": "पनीर स्पेशल", "price": 220, "type": "Normal", "available": true}, {"id": 94, "code": "94", "nameEn": "Paneer Khazana Special", "nameMr": "पनीर खजाना स्पेशल", "category": "पनीर स्पेशल", "price": 350, "type": "Normal", "available": true}, {"id": 95, "code": "95", "nameEn": "Paneer Kaleji", "nameMr": "पनीर कलेजी", "category": "पनीर स्पेशल", "price": 250, "type": "Normal", "available": true}, {"id": 96, "code": "96", "nameEn": "Kaju Paneer Masala", "nameMr": "काजु पनीर मसाला", "category": "पनीर स्पेशल", "price": 210, "type": "Normal", "available": true}, {"id": 97, "code": "97", "nameEn": "Mutter Paneer Masala", "nameMr": "मटर पनीर मसाला", "category": "पनीर स्पेशल", "price": 210, "type": "Normal", "available": true}, {"id": 98, "code": "98", "nameEn": "Paneer Handi", "nameMr": "पनीर हंडी", "category": "हंडी स्पेशल", "price": 410, "type": "Normal", "available": true}, {"id": 99, "code": "99", "nameEn": "Mix Veg Handi", "nameMr": "मिक्स व्हेज हंडी", "category": "हंडी स्पेशल", "price": 360, "type": "Normal", "available": true}, {"id": 100, "code": "100", "nameEn": "Shev Bhaji Handi", "nameMr": "शेवभाजी हंडी", "category": "हंडी स्पेशल", "price": 300, "type": "Normal", "available": true}, {"id": 101, "code": "101", "nameEn": "Kaju Handi", "nameMr": "काजु हंडी", "category": "हंडी स्पेशल", "price": 420, "type": "Normal", "available": true}, {"id": 102, "code": "102", "nameEn": "Shevga Handi", "nameMr": "शेवगा हंडी", "category": "हंडी स्पेशल", "price": 320, "type": "Normal", "available": true}, {"id": 103, "code": "103", "nameEn": "Umbar Handi", "nameMr": "उंबर हंडी", "category": "हंडी स्पेशल", "price": 280, "type": "Normal", "available": true}, {"id": 104, "code": "104", "nameEn": "Maratha Handi", "nameMr": "मराठा हंडी", "category": "हंडी स्पेशल", "price": 400, "type": "Normal", "available": true}, {"id": 105, "code": "105", "nameEn": "Lahori Handi", "nameMr": "लाहुरी हंडी", "category": "हंडी स्पेशल", "price": 400, "type": "Normal", "available": true}, {"id": 106, "code": "106", "nameEn": "Bhuna Handi", "nameMr": "भुना हंडी", "category": "हंडी स्पेशल", "price": 380, "type": "Normal", "available": true}, {"id": 107, "code": "107", "nameEn": "Aloo Matar", "nameMr": "आलू मटर", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 108, "code": "108", "nameEn": "Soyabean Masala", "nameMr": "सोयाबीन मसाला", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 109, "code": "109", "nameEn": "Shev Bhaji Tadka", "nameMr": "शेवभाजी तडका", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 110, "code": "110", "nameEn": "Shev Bhaji Green", "nameMr": "शेवभाजी ग्रीन", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 111, "code": "111", "nameEn": "Shev Bhaji Lal", "nameMr": "शेवभाजी लाल", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 112, "code": "112", "nameEn": "Shev Bhaji Black", "nameMr": "शेवभाजी ब्लॅक", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 113, "code": "113", "nameEn": "Shev Bhaji Milk", "nameMr": "शेवभाजी Milk", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 114, "code": "114", "nameEn": "Baingan Masala", "nameMr": "बैंगन मसाला (लाल)", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 115, "code": "115", "nameEn": "Lasuni Palk", "nameMr": "लसूनी पालक", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 116, "code": "116", "nameEn": "Pithla", "nameMr": "पिठल", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 117, "code": "117", "nameEn": "Shengdana Jirak", "nameMr": "शेंगदाणा झिरकं", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 118, "code": "118", "nameEn": "Shengdana Chutney", "nameMr": "शेंगदाणा चटणी", "category": "महाराष्ट्रीयन मेजवानी", "price": 130, "type": "Normal", "available": true}, {"id": 119, "code": "119", "nameEn": "Shevga Masala", "nameMr": "शेवगा मसाला", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 120, "code": "120", "nameEn": "Lasun Methi", "nameMr": "लसून मेथी", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 121, "code": "121", "nameEn": "Bhendi Masala", "nameMr": "भेंडी मसाला", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 122, "code": "122", "nameEn": "Bhendi Fry", "nameMr": "भेंडी फ्राय", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 123, "code": "123", "nameEn": "Methi Pithla", "nameMr": "मेथी पिठल", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 124, "code": "124", "nameEn": "Mirchi Thecha (Green)", "nameMr": "मिरची ठेचा (ग्रीन)", "category": "महाराष्ट्रीयन मेजवानी", "price": 130, "type": "Normal", "available": true}, {"id": 125, "code": "125", "nameEn": "Dal Fry", "nameMr": "डाल फ्राय", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 126, "code": "126", "nameEn": "Dal Tadka", "nameMr": "डाल तडका", "category": "महाराष्ट्रीयन मेजवानी", "price": 160, "type": "Normal", "available": true}, {"id": 127, "code": "127", "nameEn": "Dal Vati", "nameMr": "डाल वाटी", "category": "महाराष्ट्रीयन मेजवानी", "price": 50, "type": "Normal", "available": true}, {"id": 128, "code": "128", "nameEn": "Shevga Fry", "nameMr": "शेवगा फ्राय", "category": "महाराष्ट्रीयन मेजवानी", "price": 150, "type": "Normal", "available": true}, {"id": 129, "code": "129", "nameEn": "Matki Masala", "nameMr": "मटकी मसाला", "category": "महाराष्ट्रीयन मेजवानी", "price": 170, "type": "Normal", "available": true}, {"id": 130, "code": "130", "nameEn": "Veg Hyderabadi Biryani", "nameMr": "व्हेज हैद्राबादी बिर्याणी", "category": "राईस", "price": 180, "type": "Normal", "available": true}, {"id": 131, "code": "131", "nameEn": "Veg Biryani", "nameMr": "व्हेज बिर्याणी", "category": "राईस", "price": 180, "type": "Normal", "available": true}, {"id": 132, "code": "132", "nameEn": "Veg Pulao", "nameMr": "व्हेज पुलाव", "category": "राईस", "price": 170, "type": "Normal", "available": true}, {"id": 133, "code": "133", "nameEn": "Masala Rice", "nameMr": "मसाला राईस", "category": "राईस", "price": 160, "type": "Normal", "available": true}, {"id": 134, "code": "134", "nameEn": "kad Rice", "nameMr": "कड राईस", "category": "राईस", "price": 150, "type": "Normal", "available": true}, {"id": 135, "code": "135", "nameEn": "Dahi Bhat", "nameMr": "दही भात", "category": "राईस", "price": 150, "type": "Normal", "available": true}, {"id": 136, "code": "136", "nameEn": "Jeera Rice (Full)", "nameMr": "जिरा राईस फुल", "category": "राईस", "price": 140, "type": "Normal", "available": true}, {"id": 137, "code": "137", "nameEn": "Jeera Rice (Half)", "nameMr": "जिरा राईस हाफ", "category": "राईस", "price": 90, "type": "Normal", "available": true}, {"id": 138, "code": "138", "nameEn": "Steam Rice (Full)", "nameMr": "स्टिम राईस फुल", "category": "राईस", "price": 120, "type": "Normal", "available": true}, {"id": 139, "code": "139", "nameEn": "Steam Rice (Half)", "nameMr": "स्टिम राईस हाफ", "category": "राईस", "price": 70, "type": "Normal", "available": true}, {"id": 140, "code": "140", "nameEn": "Onion Rice (Full)", "nameMr": "ओनियन राईस फुल", "category": "राईस", "price": 150, "type": "Normal", "available": true}, {"id": 141, "code": "141", "nameEn": "Onion Rice (Half)", "nameMr": "ओनियन राईस हाफ", "category": "राईस", "price": 100, "type": "Normal", "available": true}, {"id": 142, "code": "142", "nameEn": "Veg Fried Rice", "nameMr": "व्हेज फ्राईड राईस", "category": "राईस", "price": 180, "type": "Normal", "available": true}, {"id": 143, "code": "143", "nameEn": "Veg Schezwan Rice", "nameMr": "व्हेज शेजवान राईस", "category": "राईस", "price": 180, "type": "Normal", "available": true}, {"id": 144, "code": "144", "nameEn": "Dal Khichda", "nameMr": "दाल खिचडा", "category": "राईस", "price": 170, "type": "Normal", "available": true}, {"id": 145, "code": "145", "nameEn": "Tandoori Roti", "nameMr": "तंदुर रोटी", "category": "रोटी - चपाती", "price": 20, "type": "Normal", "available": true}, {"id": 146, "code": "146", "nameEn": "Tandoori Butter Roti", "nameMr": "बटर रोटी", "category": "रोटी - चपाती", "price": 25, "type": "Normal", "available": true}, {"id": 147, "code": "147", "nameEn": "Butter Naan", "nameMr": "बटर नान", "category": "रोटी - चपाती", "price": 50, "type": "Normal", "available": true}, {"id": 148, "code": "148", "nameEn": "Plain Naan", "nameMr": "प्लेन नान", "category": "रोटी - चपाती", "price": 45, "type": "Normal", "available": true}, {"id": 149, "code": "149", "nameEn": "Kashmiri Naan", "nameMr": "कश्मीरी नान", "category": "रोटी - चपाती", "price": 110, "type": "Normal", "available": true}, {"id": 150, "code": "150", "nameEn": "Lachha Paratha", "nameMr": "लच्छा पराठा", "category": "रोटी - चपाती", "price": 120, "type": "Normal", "available": true}, {"id": 151, "code": "151", "nameEn": "Paneer Paratha", "nameMr": "पनीर पराठा", "category": "रोटी - चपाती", "price": 120, "type": "Normal", "available": true}, {"id": 152, "code": "152", "nameEn": "Butter kulcha", "nameMr": "बटर कुलचा", "category": "रोटी - चपाती", "price": 50, "type": "Normal", "available": true}, {"id": 153, "code": "153", "nameEn": "Plain Kulcha", "nameMr": "प्लेन कुलचा", "category": "रोटी - चपाती", "price": 40, "type": "Normal", "available": true}, {"id": 154, "code": "154", "nameEn": "Garlik Butter Naan", "nameMr": "गार्लीक बटर नान", "category": "रोटी - चपाती", "price": 60, "type": "Normal", "available": true}, {"id": 155, "code": "155", "nameEn": "Garlic Plain Naan", "nameMr": "गार्लीक प्लेन नान", "category": "रोटी - चपाती", "price": 50, "type": "Normal", "available": true}, {"id": 156, "code": "156", "nameEn": "Aloo Paratha", "nameMr": "आलु पराठा", "category": "रोटी - चपाती", "price": 100, "type": "Normal", "available": true}, {"id": 157, "code": "157", "nameEn": "Chapati", "nameMr": "चपाती", "category": "रोटी - चपाती", "price": 20, "type": "Normal", "available": true}, {"id": 158, "code": "158", "nameEn": "Butter Chapati", "nameMr": "बटर चपाती", "category": "रोटी - चपाती", "price": 25, "type": "Normal", "available": true}, {"id": 159, "code": "159", "nameEn": "Bakari Bagrichi", "nameMr": "भाकरी बाजरीची", "category": "रोटी - चपाती", "price": 25, "type": "Normal", "available": true}, {"id": 160, "code": "160", "nameEn": "Bislery Water", "nameMr": "पाणी बॉटल", "category": "कोल्डड्रिंक्स", "price": 20, "type": "Normal", "available": true}, {"id": 161, "code": "161", "nameEn": "Tak", "nameMr": "ताक", "category": "कोल्डड्रिंक्स", "price": 40, "type": "Normal", "available": true}, {"id": 162, "code": "162", "nameEn": "Masala Tak", "nameMr": "मसाला ताक", "category": "कोल्डड्रिंक्स", "price": 50, "type": "Normal", "available": true}, {"id": 163, "code": "163", "nameEn": "Sadhi Lassi", "nameMr": "साधी लस्सी", "category": "कोल्डड्रिंक्स", "price": 60, "type": "Normal", "available": true}, {"id": 164, "code": "164", "nameEn": "Special Lassi", "nameMr": "स्पेशल लस्सी", "category": "कोल्डड्रिंक्स", "price": 80, "type": "Normal", "available": true}, {"id": 165, "code": "165", "nameEn": "Cold Coffee", "nameMr": "कोल्ड कॉफी", "category": "कोल्डड्रिंक्स", "price": 80, "type": "Normal", "available": true}, {"id": 166, "code": "166", "nameEn": "All Cold Coffee", "nameMr": "इतर कोल्ड कॉफी", "category": "कोल्डड्रिंक्स", "price": 80, "type": "Normal", "available": true}, {"id": 167, "code": "167", "nameEn": "Ice-Cream", "nameMr": "आईसक्रीम", "category": "कोल्डड्रिंक्स", "price": 60, "type": "Normal", "available": true}];
-        const ALLOWED_PINS = ['1234', '0000'];
+        const DEFAULT_FALLBACK_PINS = ['1234', '0000'];
         const MENU_CACHE_KEY = 'arambh_captain_menu_cache_v2';
+        const PIN_CACHE_KEY = 'arambh_captain_sec_v1';
 
         // Map Marathi category keys from Main PC POS to clean English display labels
         const CATEGORY_EN_MAP = {
@@ -459,23 +491,187 @@
             return String(str).replace(/[&<>'"]/g, t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t]));
         }
 
-        // PIN AUTH
-        if (sessionStorage.getItem('arambh_captain_auth') === '1') {
-            document.getElementById('pin-screen').classList.add('hidden');
-        }
-        function checkPin() {
-            const val = document.getElementById('pin-input').value.trim();
-            if (ALLOWED_PINS.includes(val)) {
-                sessionStorage.setItem('arambh_captain_auth', '1');
-                document.getElementById('pin-screen').classList.add('hidden');
+        // CLOUD-SYNCED PIN AUTH + SESSION INVALIDATION + BRUTE-FORCE LOCKOUT
+        let captainSecurity = { customPin: '', pinVersion: 0 };
+        try {
+            const cachedSec = JSON.parse(localStorage.getItem(PIN_CACHE_KEY) || '{}');
+            if (cachedSec && cachedSec.customPin) {
+                captainSecurity = {
+                    customPin: String(cachedSec.customPin),
+                    pinVersion: Number(cachedSec.pinVersion) || 1
+                };
+            }
+        } catch (_) {}
+
+        let wrongPinAttempts = 0;
+        let pinLockUntil = 0;
+
+        function updateSecurityWarningUI() {
+            const warn = document.getElementById('default-pin-warning');
+            if (!warn) return;
+            if (!captainSecurity.customPin) {
+                warn.style.display = 'flex';
             } else {
-                alert('Incorrect PIN! Please try again.');
-                document.getElementById('pin-input').value = '';
+                warn.style.display = 'none';
             }
         }
+
+        function isValidCaptainPin(inputPin) {
+            if (!inputPin) return false;
+            if (captainSecurity.customPin) {
+                return inputPin === captainSecurity.customPin;
+            }
+            return DEFAULT_FALLBACK_PINS.includes(inputPin);
+        }
+
+        // Listen to live security PIN updates from Firebase
+        db.ref('hotel_settings/captain_security').on('value', (snap) => {
+            const val = snap.val();
+            if (val && val.pin) {
+                captainSecurity = {
+                    customPin: String(val.pin).trim(),
+                    pinVersion: Number(val.pinVersion) || 1
+                };
+                try { localStorage.setItem(PIN_CACHE_KEY, JSON.stringify(captainSecurity)); } catch (_) {}
+            } else {
+                captainSecurity = { customPin: '', pinVersion: 0 };
+                try { localStorage.removeItem(PIN_CACHE_KEY); } catch (_) {}
+            }
+            updateSecurityWarningUI();
+
+            // Force logout if PIN was changed on another device / Main PC
+            if (sessionStorage.getItem('arambh_captain_auth') === '1') {
+                const sessPin = sessionStorage.getItem('arambh_captain_pin') || '';
+                const sessVer = Number(sessionStorage.getItem('arambh_captain_pin_ver') || 0);
+                if (!isValidCaptainPin(sessPin) || (captainSecurity.pinVersion && sessVer !== captainSecurity.pinVersion)) {
+                    sessionStorage.removeItem('arambh_captain_auth');
+                    sessionStorage.removeItem('arambh_captain_pin');
+                    sessionStorage.removeItem('arambh_captain_pin_ver');
+                    document.getElementById('pin-screen').classList.remove('hidden');
+                    showToast('🔒 Security PIN changed. Please login again.', true);
+                }
+            }
+        });
+
+        // Restore active session if valid
+        (function restoreSession() {
+            if (sessionStorage.getItem('arambh_captain_auth') === '1') {
+                const sessPin = sessionStorage.getItem('arambh_captain_pin') || '';
+                const sessVer = Number(sessionStorage.getItem('arambh_captain_pin_ver') || 0);
+                if (isValidCaptainPin(sessPin) && (!captainSecurity.pinVersion || sessVer === captainSecurity.pinVersion)) {
+                    document.getElementById('pin-screen').classList.add('hidden');
+                } else {
+                    sessionStorage.removeItem('arambh_captain_auth');
+                }
+            }
+            updateSecurityWarningUI();
+        })();
+
+        function checkPin() {
+            const now = Date.now();
+            const lockMsg = document.getElementById('pin-lock-msg');
+            if (now < pinLockUntil) {
+                const secs = Math.ceil((pinLockUntil - now) / 1000);
+                if (lockMsg) {
+                    lockMsg.style.display = 'block';
+                    lockMsg.innerText = `Too many wrong attempts. Try again in ${secs}s.`;
+                }
+                return;
+            }
+            if (lockMsg) lockMsg.style.display = 'none';
+
+            const val = document.getElementById('pin-input').value.trim();
+            if (isValidCaptainPin(val)) {
+                wrongPinAttempts = 0;
+                sessionStorage.setItem('arambh_captain_auth', '1');
+                sessionStorage.setItem('arambh_captain_pin', val);
+                sessionStorage.setItem('arambh_captain_pin_ver', String(captainSecurity.pinVersion || 0));
+                document.getElementById('pin-input').value = '';
+                document.getElementById('pin-screen').classList.add('hidden');
+                updateSecurityWarningUI();
+            } else {
+                wrongPinAttempts++;
+                document.getElementById('pin-input').value = '';
+                if (wrongPinAttempts >= 5) {
+                    pinLockUntil = Date.now() + 60000;
+                    wrongPinAttempts = 0;
+                    if (lockMsg) {
+                        lockMsg.style.display = 'block';
+                        lockMsg.innerText = 'Locked for 60 seconds due to 5 wrong PIN attempts.';
+                    }
+                } else {
+                    alert(`Incorrect PIN! (${5 - wrongPinAttempts} attempts left)`);
+                }
+            }
+        }
+
         function logoutCaptain() {
             sessionStorage.removeItem('arambh_captain_auth');
+            sessionStorage.removeItem('arambh_captain_pin');
+            sessionStorage.removeItem('arambh_captain_pin_ver');
             location.reload();
+        }
+
+        function openChangePinModal() {
+            document.getElementById('old-cap-pin').value = '';
+            document.getElementById('new-cap-pin').value = '';
+            document.getElementById('confirm-cap-pin').value = '';
+            document.getElementById('change-pin-modal').classList.add('open');
+        }
+
+        function closeChangePinModal() {
+            document.getElementById('change-pin-modal').classList.remove('open');
+        }
+
+        function saveNewCaptainPin() {
+            const oldPin = document.getElementById('old-cap-pin').value.trim();
+            const newPin = document.getElementById('new-cap-pin').value.trim();
+            const confirmPin = document.getElementById('confirm-cap-pin').value.trim();
+
+            if (!isValidCaptainPin(oldPin)) {
+                alert('❌ Current PIN is incorrect!');
+                return;
+            }
+            if (!newPin || newPin.length < 4 || newPin.length > 8) {
+                alert('⚠️ New PIN must be 4 to 8 characters/digits long.');
+                return;
+            }
+            if (DEFAULT_FALLBACK_PINS.includes(newPin)) {
+                alert('⚠️ Please do not use 1234 or 0000. Choose a private secret PIN.');
+                return;
+            }
+            if (newPin !== confirmPin) {
+                alert('❌ New PIN and Confirm PIN do not match!');
+                return;
+            }
+
+            const btn = document.getElementById('save-cap-pin-btn');
+            btn.disabled = true;
+            btn.innerText = '⏳ Updating Security PIN...';
+
+            const newVersion = Date.now();
+            const secPayload = {
+                pin: newPin,
+                pinVersion: newVersion,
+                updatedAt: newVersion
+            };
+
+            db.ref('hotel_settings/captain_security').set(secPayload).then(() => {
+                captainSecurity = { customPin: newPin, pinVersion: newVersion };
+                try { localStorage.setItem(PIN_CACHE_KEY, JSON.stringify(captainSecurity)); } catch (_) {}
+                sessionStorage.setItem('arambh_captain_auth', '1');
+                sessionStorage.setItem('arambh_captain_pin', newPin);
+                sessionStorage.setItem('arambh_captain_pin_ver', String(newVersion));
+                updateSecurityWarningUI();
+                closeChangePinModal();
+                btn.disabled = false;
+                btn.innerText = '💾 Save New Security PIN';
+                showToast('✅ Captain PIN updated! Default PINs disabled.');
+            }).catch(() => {
+                alert('❌ Failed to update PIN. Check internet connection.');
+                btn.disabled = false;
+                btn.innerText = '💾 Save New Security PIN';
+            });
         }
 
         // LIVE SYNC: FULL MENU FROM MAIN PC POS
@@ -950,9 +1146,11 @@
             const noteEl = document.getElementById('captain-cook-note');
             const noteVal = (noteEl ? noteEl.value : '').trim();
 
+            const activePinUsed = captainSecurity.customPin || sessionStorage.getItem('arambh_captain_pin') || '';
             const payload = {
                 table: selectedTable,
                 status: 'PENDING',
+                authPin: activePinUsed,
                 preference: prefVal,
                 cookingNote: noteVal,
                 createdAt: Date.now(),
