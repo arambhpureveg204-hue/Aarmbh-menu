@@ -715,6 +715,22 @@
             }).catch(() => showToast('❌ Sync failed. Check internet.', true));
         }
 
+        // LIVE KDS ON/OFF SYNC
+        let kdsEnabled = localStorage.getItem('arambh_kds_enabled_v1') !== '0';
+        function updateCaptainSendBtnLabel() {
+            const btn = document.getElementById('final-send-btn');
+            if (!btn || btn.disabled) return;
+            btn.innerText = kdsEnabled
+                ? '✅ Send to PC & Kitchen (Click & Done)'
+                : '✅ Send to Main PC (KDS OFF)';
+        }
+        db.ref('hotel_settings/kitchen_enabled').on('value', (snap) => {
+            const val = snap.val();
+            kdsEnabled = (val && typeof val.enabled === 'boolean') ? val.enabled : true;
+            localStorage.setItem('arambh_kds_enabled_v1', kdsEnabled ? '1' : '0');
+            updateCaptainSendBtnLabel();
+        });
+
         // LIVE OFFER BANNER
         db.ref('hotel_settings/banner').on('value', (snap) => {
             const b = snap.val();
@@ -1096,6 +1112,7 @@
 
         function openConfirmModal() {
             renderModal();
+            updateCaptainSendBtnLabel();
             document.getElementById('confirm-modal').classList.add('open');
         }
         function closeConfirmModal() {
@@ -1143,7 +1160,7 @@
             const servedBtn = document.getElementById('final-served-btn');
             btn.disabled = true;
             if (servedBtn) servedBtn.disabled = true;
-            btn.innerText = alreadyServed ? '⏳ Adding to Bill...' : '⏳ Sending to PC & Kitchen...';
+            btn.innerText = alreadyServed ? '⏳ Adding to Bill...' : (kdsEnabled ? '⏳ Sending to PC & Kitchen...' : '⏳ Sending to Main PC...');
 
             const prefVal = captainSelectedPref.trim();
             const noteEl = document.getElementById('captain-cook-note');
@@ -1178,8 +1195,11 @@
                 btn.disabled = false;
                 if (servedBtn) servedBtn.disabled = false;
                 btn.innerText = '✅ Send to PC & Kitchen (Click & Done)';
+                updateCaptainSendBtnLabel();
                 if (alreadyServed) {
                     showToast(`⚡ Table ${tblSent}: Added to Bill Only!`);
+                } else if (!kdsEnabled) {
+                    showToast(`✅ Table ${tblSent} sent to Main PC (KDS OFF)!`);
                 } else {
                     showToast(`✅ Table ${tblSent} sent to PC & Kitchen (${isAddOn ? 'ADD-ON' : 'NEW'})!`);
                 }
@@ -1189,15 +1209,16 @@
                 alert('❌ Failed to upload. Please check internet or Firebase Rules.');
                 btn.disabled = false;
                 if (servedBtn) servedBtn.disabled = false;
-                btn.innerText = '✅ Send to PC & Kitchen (Click & Done)';
+                updateCaptainSendBtnLabel();
             };
 
-            if (alreadyServed) {
+            if (alreadyServed || !kdsEnabled) {
                 const payload = {
                     table: selectedTable,
                     status: 'PENDING',
                     authPin: activePinUsed,
-                    alreadyServed: true,
+                    alreadyServed: alreadyServed,
+                    skipKDS: !kdsEnabled,
                     kdsPushed: false,
                     preference: prefVal,
                     cookingNote: noteVal,
