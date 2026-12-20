@@ -1153,9 +1153,13 @@
             });
         });
 
+        let isSendingStaffOrder = false;
         function sendOrderToPC(alreadyServed = false) {
+            if (isSendingStaffOrder) return;
             const items = Object.values(cart);
             if (items.length === 0) return;
+            isSendingStaffOrder = true;
+            const clientOrderId = 'cap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
             const btn = document.getElementById('final-send-btn');
             const servedBtn = document.getElementById('final-served-btn');
             btn.disabled = true;
@@ -1192,9 +1196,9 @@
                 closeConfirmModal();
                 updateBar();
                 renderMenu();
+                isSendingStaffOrder = false;
                 btn.disabled = false;
                 if (servedBtn) servedBtn.disabled = false;
-                btn.innerText = '✅ Send to PC & Kitchen (Click & Done)';
                 updateCaptainSendBtnLabel();
                 if (alreadyServed) {
                     showToast(`⚡ Table ${tblSent}: Added to Bill Only!`);
@@ -1207,6 +1211,7 @@
 
             const handleSendError = () => {
                 alert('❌ Failed to upload. Please check internet or Firebase Rules.');
+                isSendingStaffOrder = false;
                 btn.disabled = false;
                 if (servedBtn) servedBtn.disabled = false;
                 updateCaptainSendBtnLabel();
@@ -1216,6 +1221,7 @@
                 const payload = {
                     table: selectedTable,
                     status: 'PENDING',
+                    clientOrderId: clientOrderId,
                     authPin: activePinUsed,
                     alreadyServed: alreadyServed,
                     skipKDS: !kdsEnabled,
@@ -1245,6 +1251,7 @@
                 const staffPayload = {
                     table: selectedTable,
                     status: 'PENDING',
+                    clientOrderId: clientOrderId,
                     authPin: activePinUsed,
                     alreadyServed: false,
                     kdsPushed: true,
