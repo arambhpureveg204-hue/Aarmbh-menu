@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <title>Arambh Kitchen Display (KDS)</title>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a; color: #f8fafc;
+            padding-bottom: 40px;
+        }
+        .hidden { display: none !important; }
+
+        /* PIN LOGIN SCREEN */
+        .pin-screen {
+            position: fixed; inset: 0; z-index: 9999;
+            background: linear-gradient(160deg, #020617 0%, #0f172a 100%);
+            display: flex; align-items: center; justify-content: center; padding: 20px;
+        }
+        .pin-card {
+            background: #1e293b; border: 2px solid #f59e0b; border-radius: 22px; padding: 28px 22px;
+            width: 100%; max-width: 350px; text-align: center;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+        }
+        .pin-logo {
+            width: 60px; height: 60px; border-radius: 50%;
+            background: linear-gradient(135deg, #f59e0b, #b45309);
+            color: #0f172a; font-weight: 900; font-size: 24px;
+            display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 12px;
+        }
+        .pin-input {
+            width: 100%; padding: 14px; font-size: 28px; font-weight: 900;
+            text-align: center; letter-spacing: 0.35em;
+            border: 2px solid #475569; border-radius: 14px; outline: none;
+            background: #0f172a; color: #ffffff; margin-bottom: 14px;
+        }
+        .pin-input:focus { border-color: #fbbf24; }
+        .pin-btn {
+            width: 100%; background: #f59e0b; color: #0f172a; border: none;
+            padding: 14px; border-radius: 14px; font-size: 16px; font-weight: 900; cursor: pointer;
+        }
+
+        /* TOP HEADER */
+        .hdr {
+            position: sticky; top: 0; z-index: 60;
+            background: #1e293b; border-bottom: 2px solid #334155;
+            padding: 9px 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+        }
+        .hdr-inner {
+            max-width: 1440px; margin: 0 auto;
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 8px; flex-wrap: wrap;
+        }
+        .brand { display: flex; align-items: center; gap: 9px; }
+        .brand-logo {
+            width: 34px; height: 34px; border-radius: 9px; background: #f59e0b; color: #0f172a;
+            display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px;
+        }
+        .brand h1 { margin: 0; font-size: 15px; font-weight: 900; line-height: 1.1; color: #fff; }
+        .brand p { margin: 2px 0 0; font-size: 10.5px; color: #cbd5e1; font-weight: 700; display: flex; align-items: center; gap: 5px; }
+        .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }
+        .live-dot.off { background: #ef4444; }
+        .hdr-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .hbtn {
+            background: #0f172a; color: #f8fafc; border: 1px solid #475569;
+            padding: 6px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 800;
+            cursor: pointer; white-space: nowrap;
+        }
+        .hbtn.active { background: #16a34a; border-color: #22c55e; color: #fff; }
+        .hbtn.warn { background: #b45309; border-color: #f59e0b; color: #fff; }
+
+        /* MAIN CONTAINER */
+        .wrap { max-width: 1440px; margin: 0 auto; padding: 10px 12px; }
+
+        /* DEFAULT PIN WARNING */
+        .pin-warn {
+            background: #7f1d1d; border: 1.5px solid #ef4444; color: #fee2e2;
+            padding: 10px 12px; border-radius: 12px; margin-bottom: 10px;
+            display: none; justify-content: space-between; align-items: center; gap: 10px;
+            font-size: 12px; font-weight: 800;
+        }
+        .pin-warn button {
+            background: #ef4444; color: #fff; border: none; border-radius: 8px;
+            padding: 6px 10px; font-size: 11px; font-weight: 900; cursor: pointer; white-space: nowrap;
+        }
+
+        /* TABS & CONTROLS BAR */
+        .tabs-row {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+        }
+        .tabs { display: flex; gap: 8px; flex: 1; min-width: 240px; }
+        .tab-btn {
+            flex: 1; max-width: 260px; padding: 11px 12px; border-radius: 12px;
+            border: 2px solid #334155; background: #1e293b; color: #cbd5e1;
+            font-size: 13.5px; font-weight: 900; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+        }
+        .tab-btn.active-pending {
+            background: #b45309; border-color: #fbbf24; color: #fff;
+        }
+        .tab-btn.active-ready {
+            background: #15803d; border-color: #4ade80; color: #fff;
+        }
+        .cnt-pill {
+            background: rgba(0,0,0,0.35); padding: 2px 8px; border-radius: 999px; font-size: 12px;
+        }
+        .clear-btn {
+            background: #991b1b; color: #fff; border: 1px solid #ef4444;
+            padding: 9px 13px; border-radius: 10px; font-size: 12px; font-weight: 900; cursor: pointer;
+        }
+
+        /* BATCH COOK-TOGETHER SUMMARY */
+        .batch-box {
+            background: #1e293b; border: 1.5px solid #475569; border-radius: 14px;
+            padding: 10px 12px; margin-bottom: 12px;
+        }
+        .batch-head {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 13px; font-weight: 900; color: #fbbf24; cursor: pointer;
+        }
+        .batch-grid {
+            display: flex; gap: 8px; overflow-x: auto; padding-top: 9px;
+            scrollbar-width: thin;
+        }
+        .batch-chip {
+            flex-shrink: 0; background: #0f172a; border: 1.5px solid #334155;
+            border-radius: 11px; padding: 8px 11px; cursor: pointer;
+            min-width: 145px; transition: border-color 0.15s;
+        }
+        .batch-chip.selected { border-color: #fbbf24; background: #451a03; }
+        .batch-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .batch-name { font-size: 12.5px; font-weight: 800; color: #f8fafc; line-height: 1.2; }
+        .batch-qty {
+            background: #f59e0b; color: #0f172a; font-size: 13px; font-weight: 900;
+            padding: 2px 8px; border-radius: 8px; min-width: 28px; text-align: center;
+        }
+        .batch-tables { font-size: 10.5px; color: #94a3b8; font-weight: 700; margin-top: 4px; }
+
+        /* ORDER CARDS GRID */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 12px;
+        }
+        @media (min-width: 640px) { .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (min-width: 1024px) { .cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (min-width: 1360px) { .cards-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+        .k-card {
+            background: #1e293b; border-radius: 16px; overflow: hidden;
+            border: 3px solid #3b82f6; display: flex; flex-direction: column;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+            transition: opacity 0.2s, transform 0.15s;
+        }
+        .k-card.age-new { border-color: #3b82f6; }
+        .k-card.age-warn { border-color: #f59e0b; }
+        .k-card.age-urgent {
+            border-color: #ef4444;
+            box-shadow: 0 0 0 2px rgba(239,68,68,0.45), 0 8px 22px rgba(239,68,68,0.28);
+        }
+        .k-card.cancelled {
+            border-color: #dc2626; background: #450a0a;
+        }
+        .k-card.ready-card {
+            border-color: #22c55e; opacity: 0.92;
+        }
+        .k-card.dimmed { opacity: 0.3; }
+
+        .k-head {
+            padding: 10px 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+        }
+        .age-new .k-head { background: #1d4ed8; }
+        .age-warn .k-head { background: #b45309; }
+        .age-urgent .k-head { background: #b91c1c; }
+        .cancelled .k-head { background: #7f1d1d; }
+        .ready-card .k-head { background: #15803d; }
+
+        .tbl-title { font-size: 22px; font-weight: 900; color: #fff; line-height: 1; }
+        .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+        .bdg {
+            font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 6px;
+            background: rgba(0,0,0,0.35); color: #fff; text-transform: uppercase;
+        }
+        .bdg-addon { background: #7e22ce; color: #fef08a; border: 1px solid #d8b4fe; }
+        .bdg-just { background: #ffffff; color: #0f172a; }
+        .bdg-src-qr { background: #047857; }
+        .bdg-src-cap { background: #0369a1; }
+        .bdg-src-pc { background: #334155; }
+
+        .timer-box { text-align: right; flex-shrink: 0; }
+        .timer-val {
+            font-family: monospace; font-size: 19px; font-weight: 900; color: #fff;
+            display: block; line-height: 1;
+        }
+        .order-clock { font-size: 10.5px; color: rgba(255,255,255,0.85); font-weight: 700; margin-top: 4px; display: block; }
+
+        /* PREF / NOTE */
+        .k-pref {
+            background: #fef08a; color: #422006; padding: 7px 11px;
+            font-size: 12.5px; font-weight: 900; border-bottom: 2px solid #ca8a04;
+            line-height: 1.3;
+        }
+
+        /* CANCELLED STRIP */
+        .k-cancel-msg {
+            background: #dc2626; color: #fff; padding: 10px 12px;
+            font-size: 14px; font-weight: 900; text-align: center;
+        }
+
+        /* ITEMS LIST */
+        .k-items { padding: 6px 8px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+        .k-item-row {
+            display: flex; align-items: center; gap: 10px;
+            background: #0f172a; border: 1.5px solid #334155;
+            border-radius: 10px; padding: 9px 10px; cursor: pointer;
+            user-select: none;
+        }
+        .k-item-row.done {
+            background: #052e16; border-color: #16a34a; opacity: 0.72;
+        }
+        .k-item-row.done .item-name-en,
+        .k-item-row.done .item-name-mr { text-decoration: line-through; color: #86efac; }
+        .item-qty {
+            background: #fbbf24; color: #0f172a; font-size: 17px; font-weight: 900;
+            min-width: 38px; height: 38px; border-radius: 9px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .k-item-row.done .item-qty { background: #16a34a; color: #fff; }
+        .item-names { flex: 1; min-width: 0; }
+        .item-name-en { font-size: 15px; font-weight: 800; color: #f8fafc; line-height: 1.15; }
+        .item-name-mr { font-size: 12.5px; color: #94a3b8; font-weight: 700; margin-top: 2px; }
+        .item-check { font-size: 20px; flex-shrink: 0; }
+
+        /* FOOTER BUTTON */
+        .k-foot { padding: 8px; border-top: 1px solid #334155; background: #0f172a; display: flex; gap: 8px; }
+        .btn-ready {
+            width: 100%; background: #334155; color: #fff; border: 2px solid #64748b;
+            padding: 13px; border-radius: 11px; font-size: 15px; font-weight: 900; cursor: pointer;
+        }
+        .btn-ready.all-done {
+            background: #16a34a; border-color: #4ade80; color: #fff;
+            box-shadow: 0 0 14px rgba(34,197,94,0.45);
+        }
+        .btn-undo {
+            width: 100%; background: #b45309; color: #fff; border: none;
+            padding: 12px; border-radius: 11px; font-size: 14px; font-weight: 900; cursor: pointer;
+        }
+        .btn-dismiss {
+            width: 100%; background: #dc2626; color: #fff; border: none;
+            padding: 12px; border-radius: 11px; font-size: 14px; font-weight: 900; cursor: pointer;
+        }
+
+        .empty-state {
+            grid-column: 1 / -1; text-align: center; padding: 60px 20px;
+            background: #1e293b; border: 2px dashed #334155; border-radius: 18px;
+            color: #94a3b8; font-size: 16px; font-weight: 800;
+        }
+
+        /* MODAL */
+        .modal-bg {
+            position: fixed; inset: 0; z-index: 200;
+            background: rgba(2,6,23,0.8); display: none;
+            align-items: center; justify-content: center; padding: 16px;
+        }
+        .modal-bg.open { display: flex; }
+        .modal-sheet {
+            background: #1e293b; border: 2px solid #475569; border-radius: 18px;
+            width: 100%; max-width: 380px; overflow: hidden; color: #fff;
+        }
+        .modal-head {
+            background: #0f172a; padding: 13px 16px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .modal-body { padding: 16px; }
+        .m-input {
+            width: 100%; padding: 10px 12px; border: 1.5px solid #475569; border-radius: 10px;
+            background: #0f172a; color: #fff; font-size: 15px; font-weight: 800; margin-bottom: 10px; outline: none;
+        }
+        .m-input:focus { border-color: #fbbf24; }
+        .toast {
+            position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+            background: #16a34a; color: #fff; padding: 9px 18px; border-radius: 12px;
+            font-size: 13px; font-weight: 900; z-index: 9999; display: none;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.4); white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toast" class="toast"></div>
+
+    <!-- PRIVATE KITCHEN PIN SCREEN -->
+    <div id="pin-screen" class="pin-screen">
+        <div class="pin-card">
+            <div class="pin-logo">🍳</div>
+            <h2 style="margin:0 0 4px; font-size:21px; font-weight:900; color:#fff;">Arambh Kitchen Display</h2>
+            <p style="margin:0 0 16px; font-size:12.5px; color:#cbd5e1; font-weight:700;">किचन स्क्रीन उघडण्यासाठी PIN टाका</p>
+            <input type="password" id="pin-input" class="pin-input" maxlength="8" placeholder="••••" onkeyup="if(event.key==='Enter') checkPin()">
+            <button class="pin-btn" onclick="checkPin()">🔓 किचन सुरू करा</button>
+            <p id="pin-lock-msg" style="margin:10px 0 0; font-size:11.5px; color:#fca5a5; font-weight:800; display:none;"></p>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="hdr">
+        <div class="hdr-inner">
+            <div class="brand">
+                <div class="brand-logo">🍳</div>
+                <div>
+                    <h1 id="hdr-title">आरंभ Kitchen Display</h1>
+                    <p><span id="live-dot" class="live-dot"></span><span id="live-label">Live</span> &bull; <span id="clock-display">--:--:--</span></p>
+                </div>
+            </div>
+            <div class="hdr-btns">
+                <button id="btn-sound" class="hbtn active" onclick="toggleSound()">🔔 Sound ON</button>
+                <button id="btn-awake" class="hbtn" onclick="toggleWakeLock()">☀️ Awake</button>
+                <button id="btn-lang" class="hbtn" onclick="toggleLang()">🌐 MR/EN</button>
+                <button class="hbtn warn" onclick="openChangePinModal()">🔑 PIN</button>
+                <button class="hbtn" onclick="logoutKitchen()">🚪</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <div id="default-pin-warning" class="pin-warn">
+            <span id="pin-warn-txt">⚠️ डिफॉल्ट PIN सुरू आहे! फक्त तुमच्या वापरासाठी लगेच खाजगी Kitchen PIN सेट करा.</span>
+            <button onclick="openChangePinModal()">🔑 PIN सेट करा</button>
+        </div>
+
+        <div class="tabs-row">
+            <div class="tabs">
+                <button id="tab-pending" class="tab-btn active-pending" onclick="switchTab('PENDING')">
+                    <span id="lbl-tab-pending">🔥 बाकी ऑर्डर्स</span>
+                    <span id="cnt-pending" class="cnt-pill">0</span>
+                </button>
+                <button id="tab-ready" class="tab-btn" onclick="switchTab('READY')">
+                    <span id="lbl-tab-ready">✅ तयार ऑर्डर्स</span>
+                    <span id="cnt-ready" class="cnt-pill">0</span>
+                </button>
+            </div>
+            <button id="btn-clear-ready" class="clear-btn hidden" onclick="clearReadyOrders()">🗑️ Clear Ready</button>
+        </div>
+
+        <!-- BATCH COOK-TOGETHER SUMMARY -->
+        <div id="batch-box" class="batch-box hidden">
+            <div class="batch-head" onclick="toggleBatchOpen()">
+                <span id="batch-title">📊 एकत्रित आयटम यादी (Cook Together)</span>
+                <span id="batch-toggle-icon">▼</span>
+            </div>
+            <div id="batch-grid" class="batch-grid"></div>
+        </div>
+
+        <!-- FILTER NOTICE -->
+        <div id="filter-notice" class="hidden" style="background:#451a03;border:1px solid #fbbf24;color:#fef08a;padding:7px 12px;border-radius:10px;margin-bottom:10px;font-size:12.5px;font-weight:800;display:flex;justify-content:space-between;align-items:center;">
+            <span id="filter-notice-txt"></span>
+            <button onclick="clearDishFilter()" style="background:#fbbf24;color:#0f172a;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:900;cursor:pointer;">Show All</button>
+        </div>
+
+        <!-- ORDER CARDS -->
+        <div id="cards-grid" class="cards-grid"></div>
+    </main>
+
+    <!-- CHANGE KITCHEN PIN MODAL -->
+    <div id="change-pin-modal" class="modal-bg">
+        <div class="modal-sheet">
+            <div class="modal-head">
+                <span style="font-weight:900;font-size:15px;">🔑 Kitchen PIN बदला</span>
+                <button onclick="closeChangePinModal()" style="background:none;border:none;color:#fff;font-size:24px;cursor:pointer;">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0 0 12px;font-size:12px;color:#cbd5e1;font-weight:600;line-height:1.4;">
+                    नवीन गुप्त PIN सेव्ह करताच डिफॉल्ट PIN बंद होईल आणि जुने सर्व किचन लॉगिन बंद होतील.
+                </p>
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#cbd5e1;margin-bottom:4px;">Current PIN</label>
+                <input type="password" id="old-k-pin" maxlength="8" class="m-input" placeholder="सध्याचा PIN">
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#cbd5e1;margin-bottom:4px;">New Secret PIN (4-8 digits)</label>
+                <input type="password" id="new-k-pin" maxlength="8" class="m-input" placeholder="उदा. 8520">
+                <label style="display:block;font-size:11.5px;font-weight:800;color:#cbd5e1;margin-bottom:4px;">Confirm New PIN</label>
+                <input type="password" id="confirm-k-pin" maxlength="8" class="m-input" placeholder="पुन्हा टाका" onkeyup="if(event.key==='Enter') saveNewKitchenPin()">
+                <button id="save-k-pin-btn" class="pin-btn" onclick="saveNewKitchenPin()">💾 नवीन PIN सेव्ह करा</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyALS7A1cvqSmT9w1n_AVD0o4Yk7zIHuvMo",
+            authDomain: "arambh-pure-veg-pos.firebaseapp.com",
+            databaseURL: "https://arambh-pure-veg-pos-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "arambh-pure-veg-pos",
+            storageBucket: "arambh-pure-veg-pos.firebasestorage.app",
+            messagingSenderId: "683763623033",
+            appId: "1:683763623033:web:664b2d4ad2f626075660a8",
+            measurementId: "G-V0NNL54D3Y"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const DEFAULT_FALLBACK_PINS = ['1234', '0000'];
+        const PIN_CACHE_KEY = 'arambh_kitchen_sec_v1';
+
+        let kitchenSecurity = { customPin: '', pinVersion: 0 };
+        try {
+            const c = JSON.parse(localStorage.getItem(PIN_CACHE_KEY) || '{}');
+            if (c && c.customPin) kitchenSecurity = { customPin: String(c.customPin), pinVersion: Number(c.pinVersion) || 1 };
+        } catch (_) {}
+
+        let allOrders = {};
+        let knownPendingKeys = new Set();
+        let initialLoadDone = false;
+        let activeTab = 'PENDING';
+        let soundEnabled = localStorage.getItem('arambh_kds_sound') !== '0';
+        let langMode = localStorage.getItem('arambh_kds_lang') || 'MR'; // 'MR' or 'EN'
+        let batchOpen = true;
+        let selectedDishFilter = '';
+        let wakeLockObj = null;
+        let wrongAttempts = 0;
+        let lockUntil = 0;
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>'"]/g, t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t]));
+        }
+
+        function showToast(msg, isErr) {
+            const el = document.getElementById('toast');
+            el.innerText = msg;
+            el.style.background = isErr ? '#dc2626' : '#16a34a';
+            el.style.display = 'block';
+            setTimeout(() => { el.style.display = 'none'; }, 2300);
+        }
+
+        // ===== CLOCK =====
+        function updateClock() {
+            const d = new Date();
+            const pad = n => n < 10 ? '0' + n : n;
+            const el = document.getElementById('clock-display');
+            if (el) el.innerText = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+
+        // ===== AUDIO ALERT =====
+        function playBell(isCancel) {
+            if (!soundEnabled) return;
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const freqs = isCancel ? [320, 260] : [784, 1046];
+                freqs.forEach((f, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = isCancel ? 'sawtooth' : 'sine';
+                    osc.frequency.setValueAtTime(f, ctx.currentTime + idx * 0.2);
+                    gain.gain.setValueAtTime(0.28, ctx.currentTime + idx * 0.2);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + idx * 0.2 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + idx * 0.2);
+                    osc.stop(ctx.currentTime + idx * 0.2 + 0.25);
+                });
+            } catch (_) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            localStorage.setItem('arambh_kds_sound', soundEnabled ? '1' : '0');
+            const btn = document.getElementById('btn-sound');
+            btn.classList.toggle('active', soundEnabled);
+            btn.innerText = soundEnabled ? '🔔 Sound ON' : '🔇 Muted';
+            if (soundEnabled) playBell(false);
+        }
+        if (!soundEnabled) {
+            const sb = document.getElementById('btn-sound');
+            sb.classList.remove('active');
+            sb.innerText = '🔇 Muted';
+        }
+
+        // ===== WAKE LOCK (Keep Screen Awake in Kitchen) =====
+        async function toggleWakeLock() {
+            const btn = document.getElementById('btn-awake');
+            if (wakeLockObj) {
+                try { await wakeLockObj.release(); } catch (_) {}
+                wakeLockObj = null;
+                btn.classList.remove('active');
+                btn.innerText = '☀️ Awake';
+                return;
+            }
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLockObj = await navigator.wakeLock.request('screen');
+                    btn.classList.add('active');
+                    btn.innerText = '☀️ Awake ON';
+                    wakeLockObj.addEventListener('release', () => {
+                        wakeLockObj = null;
+                        btn.classList.remove('active');
+                        btn.innerText = '☀️ Awake';
+                    });
+                    showToast('☀️ Screen will stay ON');
+                } catch (_) {
+                    showToast('⚠️ Keep screen ON from phone settings', true);
+                }
+            } else {
+                showToast('⚠️ Browser does not support Wake Lock', true);
+            }
+        }
+
+        // ===== LANGUAGE TOGGLE =====
+        function toggleLang() {
+            langMode = (langMode === 'MR') ? 'EN' : 'MR';
+            localStorage.setItem('arambh_kds_lang', langMode);
+            applyLang();
+            renderAll();
+        }
+        function applyLang() {
+            const mr = langMode === 'MR';
+            document.getElementById('hdr-title').innerText = mr ? 'आरंभ Kitchen Display' : 'Arambh Kitchen Display';
+            document.getElementById('lbl-tab-pending').innerText = mr ? '🔥 बाकी ऑर्डर्स' : '🔥 Pending';
+            document.getElementById('lbl-tab-ready').innerText = mr ? '✅ तयार ऑर्डर्स' : '✅ Ready / Served';
+            document.getElementById('batch-title').innerText = mr ? '📊 एकत्रित आयटम यादी (Cook Together)' : '📊 Cook Together Summary';
+            document.getElementById('pin-warn-txt').innerText = mr
+                ? '⚠️ डिफॉल्ट PIN सुरू आहे! फक्त तुमच्या वापरासाठी लगेच खाजगी Kitchen PIN सेट करा.'
+                : '⚠️ Default PIN active! Set a private Kitchen PIN now.';
+        }
+        applyLang();
+
+        // ===== PIN SECURITY (CLOUD SYNCED) =====
+        function isValidPin(p) {
+            if (!p) return false;
+            if (kitchenSecurity.customPin) return p === kitchenSecurity.customPin;
+            return DEFAULT_FALLBACK_PINS.includes(p);
+        }
+        function updatePinWarn() {
+            const w = document.getElementById('default-pin-warning');
+            if (w) w.style.display = kitchenSecurity.customPin ? 'none' : 'flex';
+        }
+
+        db.ref('hotel_settings/kitchen_security').on('value', (snap) => {
+            const v = snap.val();
+            if (v && v.pin) {
+                kitchenSecurity = { customPin: String(v.pin).trim(), pinVersion: Number(v.pinVersion) || 1 };
+                try { localStorage.setItem(PIN_CACHE_KEY, JSON.stringify(kitchenSecurity)); } catch (_) {}
+            } else {
+                kitchenSecurity = { customPin: '', pinVersion: 0 };
+                try { localStorage.removeItem(PIN_CACHE_KEY); } catch (_) {}
+            }
+            updatePinWarn();
+            if (sessionStorage.getItem('arambh_kds_auth') === '1') {
+                const sp = sessionStorage.getItem('arambh_kds_pin') || '';
+                const sv = Number(sessionStorage.getItem('arambh_kds_pin_ver') || 0);
+                if (!isValidPin(sp) || (kitchenSecurity.pinVersion && sv !== kitchenSecurity.pinVersion)) {
+                    logoutKitchen(true);
+                }
+            }
+        });
+
+        (function restoreSession() {
+            if (sessionStorage.getItem('arambh_kds_auth') === '1') {
+                const sp = sessionStorage.getItem('arambh_kds_pin') || '';
+                const sv = Number(sessionStorage.getItem('arambh_kds_pin_ver') || 0);
+                if (isValidPin(sp) && (!kitchenSecurity.pinVersion || sv === kitchenSecurity.pinVersion)) {
+                    document.getElementById('pin-screen').classList.add('hidden');
+                }
+            }
+            updatePinWarn();
+        })();
+
+        function checkPin() {
+            const now = Date.now();
+            const msg = document.getElementById('pin-lock-msg');
+            if (now < lockUntil) {
+                msg.style.display = 'block';
+                msg.innerText = `Locked. Wait ${Math.ceil((lockUntil - now) / 1000)}s.`;
+                return;
+            }
+            msg.style.display = 'none';
+            const val = document.getElementById('pin-input').value.trim();
+            if (isValidPin(val)) {
+                wrongAttempts = 0;
+                sessionStorage.setItem('arambh_kds_auth', '1');
+                sessionStorage.setItem('arambh_kds_pin', val);
+                sessionStorage.setItem('arambh_kds_pin_ver', String(kitchenSecurity.pinVersion || 0));
+                document.getElementById('pin-input').value = '';
+                document.getElementById('pin-screen').classList.add('hidden');
+                updatePinWarn();
+                // Unlock audio on user gesture
+                if (soundEnabled) playBell(false);
+            } else {
+                wrongAttempts++;
+                document.getElementById('pin-input').value = '';
+                if (wrongAttempts >= 5) {
+                    lockUntil = Date.now() + 60000;
+                    wrongAttempts = 0;
+                    msg.style.display = 'block';
+                    msg.innerText = 'Locked for 60s due to 5 wrong attempts.';
+                } else {
+                    alert(`Wrong PIN! (${5 - wrongAttempts} left)`);
+                }
+            }
+        }
+
+        function logoutKitchen(silent) {
+            sessionStorage.removeItem('arambh_kds_auth');
+            sessionStorage.removeItem('arambh_kds_pin');
+            sessionStorage.removeItem('arambh_kds_pin_ver');
+            document.getElementById('pin-screen').classList.remove('hidden');
+            if (silent) showToast('🔒 PIN बदलला! पुन्हा लॉगिन करा.', true);
+        }
+
+        function openChangePinModal() {
+            document.getElementById('old-k-pin').value = '';
+            document.getElementById('new-k-pin').value = '';
+            document.getElementById('confirm-k-pin').value = '';
+            document.getElementById('change-pin-modal').classList.add('open');
+        }
+        function closeChangePinModal() {
+            document.getElementById('change-pin-modal').classList.remove('open');
+        }
+        function saveNewKitchenPin() {
+            const oldP = document.getElementById('old-k-pin').value.trim();
+            const newP = document.getElementById('new-k-pin').value.trim();
+            const confP = document.getElementById('confirm-k-pin').value.trim();
+            if (!isValidPin(oldP)) return alert('❌ सध्याचा PIN चुकीचा आहे!');
+            if (newP.length < 4 || newP.length > 8) return alert('⚠️ नवीन PIN 4 ते 8 अंकी/अक्षरी असावा.');
+            if (DEFAULT_FALLBACK_PINS.includes(newP)) return alert('⚠️ 1234 किंवा 0000 वापरू नका. वेगळा गुप्त PIN टाका.');
+            if (newP !== confP) return alert('❌ दोन्ही नवीन PIN जुळत नाहीत!');
+            const btn = document.getElementById('save-k-pin-btn');
+            btn.disabled = true;
+            const ver = Date.now();
+            db.ref('hotel_settings/kitchen_security').set({ pin: newP, pinVersion: ver, updatedAt: ver })
+                .then(() => {
+                    kitchenSecurity = { customPin: newP, pinVersion: ver };
+                    try { localStorage.setItem(PIN_CACHE_KEY, JSON.stringify(kitchenSecurity)); } catch (_) {}
+                    sessionStorage.setItem('arambh_kds_pin', newP);
+                    sessionStorage.setItem('arambh_kds_pin_ver', String(ver));
+                    updatePinWarn();
+                    closeChangePinModal();
+                    btn.disabled = false;
+                    showToast('✅ Kitchen PIN अपडेट झाला!');
+                }).catch(() => {
+                    btn.disabled = false;
+                    alert('❌ इंटरनेट किंवा Firebase तपासा.');
+                });
+        }
+
+        // ===== CONNECTION STATUS =====
+        db.ref('.info/connected').on('value', (snap) => {
+            const ok = snap.val() === true;
+            document.getElementById('live-dot').classList.toggle('off', !ok);
+            document.getElementById('live-label').innerText = ok ? 'Live' : 'Offline';
+        });
+
+        // ===== REAL-TIME KITCHEN ORDERS LISTENER =====
+        db.ref('kitchen_orders').on('value', (snap) => {
+            const raw = snap.val() || {};
+            let hasNewPending = false;
+            let hasNewCancel = false;
+            const currentPendingSet = new Set();
+
+            Object.keys(raw).forEach(k => {
+                const o = raw[k];
+                if (!o) return;
+                if (o.status === 'PENDING') {
+                    currentPendingSet.add(k);
+                    if (initialLoadDone && !knownPendingKeys.has(k)) hasNewPending = true;
+                } else if (o.status === 'CANCELLED') {
+                    const prev = allOrders[k];
+                    if (initialLoadDone && (!prev || prev.status !== 'CANCELLED')) hasNewCancel = true;
+                }
+            });
+
+            if (hasNewCancel) playBell(true);
+            else if (hasNewPending) playBell(false);
+
+            knownPendingKeys = currentPendingSet;
+            allOrders = raw;
+            initialLoadDone = true;
+            renderAll();
+        });
+
+        // ===== TABS & FILTERS =====
+        function switchTab(tab) {
+            activeTab = tab;
+            document.getElementById('tab-pending').className = 'tab-btn' + (tab === 'PENDING' ? ' active-pending' : '');
+            document.getElementById('tab-ready').className = 'tab-btn' + (tab === 'READY' ? ' active-ready' : '');
+            document.getElementById('btn-clear-ready').classList.toggle('hidden', tab !== 'READY');
+            renderAll();
+        }
+        function toggleBatchOpen() {
+            batchOpen = !batchOpen;
+            document.getElementById('batch-grid').classList.toggle('hidden', !batchOpen);
+            document.getElementById('batch-toggle-icon').innerText = batchOpen ? '▼' : '▶';
+        }
+        function toggleDishFilter(dishKey) {
+            selectedDishFilter = (selectedDishFilter === dishKey) ? '' : dishKey;
+            renderAll();
+        }
+        function clearDishFilter() {
+            selectedDishFilter = '';
+            renderAll();
+        }
+
+        function formatElapsed(ts) {
+            const sec = Math.max(0, Math.floor((Date.now() - (ts || Date.now())) / 1000));
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            const pad = n => n < 10 ? '0' + n : n;
+            return `${pad(m)}:${pad(s)}`;
+        }
+
+        function getAgeClass(ts) {
+            const mins = (Date.now() - (ts || Date.now())) / 60000;
+            if (mins >= 12) return 'age-urgent';
+            if (mins >= 5) return 'age-warn';
+            return 'age-new';
+        }
+
+        function renderAll() {
+            const entries = Object.keys(allOrders).map(k => ({ key: k, ...allOrders[k] })).filter(o => o && o.table);
+            const pendingAndCancelled = entries
+                .filter(o => o.status === 'PENDING' || o.status === 'CANCELLED')
+                // FIFO: Cancelled first (stop cooking!), then oldest pending orders FIRST!
+                .sort((a, b) => {
+                    if (a.status === 'CANCELLED' && b.status !== 'CANCELLED') return -1;
+                    if (b.status === 'CANCELLED' && a.status !== 'CANCELLED') return 1;
+                    return (a.createdAt || 0) - (b.createdAt || 0);
+                });
+
+            const readyList = entries
+                .filter(o => o.status === 'READY')
+                .sort((a, b) => (b.readyAt || b.createdAt || 0) - (a.readyAt || a.createdAt || 0));
+
+            document.getElementById('cnt-pending').innerText = pendingAndCancelled.length;
+            document.getElementById('cnt-ready').innerText = readyList.length;
+
+            // Batch Cook-Together Summary (Only unchecked items across PENDING orders)
+            const batchBox = document.getElementById('batch-box');
+            const batchGrid = document.getElementById('batch-grid');
+            if (activeTab === 'PENDING' && pendingAndCancelled.some(o => o.status === 'PENDING')) {
+                const agg = {};
+                pendingAndCancelled.filter(o => o.status === 'PENDING').forEach(ord => {
+                    (ord.items || []).forEach(it => {
+                        if (!it || it.done) return;
+                        const dKey = (it.nameEn || it.nameMr || 'Item').trim().toLowerCase();
+                        if (!agg[dKey]) agg[dKey] = { key: dKey, nameEn: it.nameEn || it.nameMr, nameMr: it.nameMr || '', qty: 0, tables: [] };
+                        const q = Number(it.qty) || 1;
+                        agg[dKey].qty += q;
+                        agg[dKey].tables.push(`${ord.table}(${q})`);
+                    });
+                });
+                const aggList = Object.values(agg).sort((a, b) => b.qty - a.qty);
+                if (aggList.length > 0) {
+                    batchBox.classList.remove('hidden');
+                    batchGrid.innerHTML = aggList.map(d => {
+                        const sel = selectedDishFilter === d.key ? 'selected' : '';
+                        const dispName = (langMode === 'MR' && d.nameMr) ? d.nameMr : d.nameEn;
+                        return `<div class="batch-chip ${sel}" onclick="toggleDishFilter('${escapeHTML(d.key).replace(/'/g, "\\'")}')">
+                            <div class="batch-top">
+                                <span class="batch-name">${escapeHTML(dispName)}</span>
+                                <span class="batch-qty">${d.qty}</span>
+                            </div>
+                            <div class="batch-tables">${escapeHTML(d.tables.join(', '))}</div>
+                        </div>`;
+                    }).join('');
+                } else {
+                    batchBox.classList.add('hidden');
+                }
+            } else {
+                batchBox.classList.add('hidden');
+            }
+
+            // Filter Notice
+            const fn = document.getElementById('filter-notice');
+            if (activeTab === 'PENDING' && selectedDishFilter) {
+                fn.classList.remove('hidden');
+                document.getElementById('filter-notice-txt').innerText = `🔍 Filter: ${selectedDishFilter.toUpperCase()}`;
+            } else {
+                fn.classList.add('hidden');
+            }
+
+            // Render Cards
+            const grid = document.getElementById('cards-grid');
+            const listToShow = activeTab === 'PENDING' ? pendingAndCancelled : readyList;
+
+            if (listToShow.length === 0) {
+                grid.innerHTML = `<div class="empty-state">${activeTab === 'PENDING'
+                    ? (langMode === 'MR' ? '🎉 सध्या कोणतीही बाकी ऑर्डर नाही!' : '🎉 All caught up! No pending orders.')
+                    : (langMode === 'MR' ? 'अजून कोणतीही तयार ऑर्डर नाही.' : 'No completed orders yet.')}</div>`;
+                return;
+            }
+
+            grid.innerHTML = listToShow.map(ord => {
+                const isCancelled = ord.status === 'CANCELLED';
+                const isReady = ord.status === 'READY';
+                const items = Array.isArray(ord.items) ? ord.items : [];
+                const allDone = items.length > 0 && items.every(i => i && i.done);
+
+                const matchesFilter = !selectedDishFilter || items.some(i => i && !i.done && ((i.nameEn || i.nameMr || '').trim().toLowerCase() === selectedDishFilter));
+                const dimCls = (activeTab === 'PENDING' && selectedDishFilter && !matchesFilter) ? ' dimmed' : '';
+
+                const cardAgeCls = isCancelled ? 'cancelled' : (isReady ? 'ready-card' : getAgeClass(ord.createdAt));
+                const isJustArrived = !isReady && !isCancelled && ((Date.now() - (ord.createdAt || 0)) < 120000);
+
+                let srcBadge = '<span class="bdg bdg-src-pc">PC</span>';
+                if (ord.source === 'QR') srcBadge = '<span class="bdg bdg-src-qr">QR</span>';
+                else if (ord.source === 'CAPTAIN') srcBadge = '<span class="bdg bdg-src-cap">CAPTAIN</span>';
+
+                const addOnBadge = ord.orderType === 'ADD-ON' ? '<span class="bdg bdg-addon">ADD-ON</span>' : '';
+                const justBadge = isJustArrived ? '<span class="bdg bdg-just">NEW</span>' : '';
+
+                const prefLine = [ord.preference, ord.cookingNote].filter(Boolean).join(' • ');
+                const prefHtml = prefLine ? `<div class="k-pref">⚠️ ${escapeHTML(prefLine)}</div>` : '';
+
+                const cancelMsg = isCancelled ? `<div class="k-cancel-msg">❌ CANCELLED — ही ऑर्डर बनवू नका!</div>` : '';
+
+                const itemsHtml = items.map((it, idx) => {
+                    if (!it) return '';
+                    const doneCls = it.done ? ' done' : '';
+                    const tick = it.done ? '✅' : '⬜';
+                    const primary = langMode === 'MR' ? (it.nameMr || it.nameEn) : (it.nameEn || it.nameMr);
+                    const secondary = langMode === 'MR' ? (it.nameEn || '') : (it.nameMr || '');
+                    const clickHandler = (!isReady && !isCancelled) ? `onclick="toggleItemDone('${ord.key}', ${idx})"` : '';
+                    return `<div class="k-item-row${doneCls}" ${clickHandler}>
+                        <div class="item-qty">${it.qty || 1}x</div>
+                        <div class="item-names">
+                            <div class="item-name-en">${escapeHTML(primary)}</div>
+                            ${secondary && secondary !== primary ? `<div class="item-name-mr">${escapeHTML(secondary)}</div>` : ''}
+                        </div>
+                        <div class="item-check">${isCancelled ? '🚫' : tick}</div>
+                    </div>`;
+                }).join('');
+
+                let footHtml = '';
+                if (isCancelled) {
+                    footHtml = `<button class="btn-dismiss" onclick="dismissCancelled('${ord.key}')">✖️ Dismiss (काढा)</button>`;
+                } else if (isReady) {
+                    footHtml = `<button class="btn-undo" onclick="undoReady('${ord.key}')">↩️ Undo (परत बाकी मध्ये घ्या)</button>`;
+                } else {
+                    const readyLabel = allDone
+                        ? (langMode === 'MR' ? '✅ सर्व तयार — Served करा!' : '✅ All Done — Mark Ready!')
+                        : (langMode === 'MR' ? '✅ तयार (Mark Ready)' : '✅ Mark Ready');
+                    footHtml = `<button class="btn-ready ${allDone ? 'all-done' : ''}" onclick="markOrderReady('${ord.key}')">${readyLabel}</button>`;
+                }
+
+                return `<div class="k-card ${cardAgeCls}${dimCls}" data-key="${ord.key}" data-created="${ord.createdAt || 0}" data-status="${ord.status}">
+                    <div class="k-head">
+                        <div>
+                            <div class="tbl-title">TABLE ${escapeHTML(ord.table)}</div>
+                            <div class="badges">${srcBadge}${addOnBadge}${justBadge}</div>
+                        </div>
+                        <div class="timer-box">
+                            <span class="timer-val" data-timer-ts="${ord.createdAt || 0}">${isReady ? 'DONE' : formatElapsed(ord.createdAt)}</span>
+                            <span class="order-clock">${escapeHTML(ord.time || '')}</span>
+                        </div>
+                    </div>
+                    ${cancelMsg}
+                    ${prefHtml}
+                    <div class="k-items">${itemsHtml}</div>
+                    <div class="k-foot">${footHtml}</div>
+                </div>`;
+            }).join('');
+        }
+
+        // Live 1-second timer & color updater
+        setInterval(() => {
+            if (activeTab !== 'PENDING') return;
+            document.querySelectorAll('.k-card[data-status="PENDING"]').forEach(card => {
+                const ts = Number(card.getAttribute('data-created') || 0);
+                if (!ts) return;
+                const timerEl = card.querySelector('.timer-val');
+                if (timerEl) timerEl.innerText = formatElapsed(ts);
+                const newAge = getAgeClass(ts);
+                if (!card.classList.contains(newAge)) {
+                    card.classList.remove('age-new', 'age-warn', 'age-urgent');
+                    card.classList.add(newAge);
+                }
+            });
+        }, 1000);
+
+        // ===== ACTIONS =====
+        function toggleItemDone(orderKey, idx) {
+            const ord = allOrders[orderKey];
+            if (!ord || !ord.items || !ord.items[idx]) return;
+            const newVal = !ord.items[idx].done;
+            db.ref(`kitchen_orders/${orderKey}/items/${idx}/done`).set(newVal).catch(() => showToast('❌ Update failed', true));
+        }
+
+        function markOrderReady(orderKey) {
+            const ord = allOrders[orderKey];
+            if (!ord) return;
+            const updatedItems = (ord.items || []).map(i => ({ ...i, done: true }));
+            db.ref(`kitchen_orders/${orderKey}`).update({
+                status: 'READY',
+                readyAt: Date.now(),
+                items: updatedItems
+            }).then(() => {
+                showToast(`✅ Table ${ord.table} Ready!`);
+            }).catch(() => showToast('❌ Failed', true));
+        }
+
+        function undoReady(orderKey) {
+            db.ref(`kitchen_orders/${orderKey}`).update({
+                status: 'PENDING',
+                readyAt: null
+            }).then(() => showToast('↩️ परत बाकी यादीत घेतले!'));
+        }
+
+        function dismissCancelled(orderKey) {
+            db.ref(`kitchen_orders/${orderKey}`).remove().catch(() => {});
+        }
+
+        function clearReadyOrders() {
+            const keys = Object.keys(allOrders).filter(k => allOrders[k] && allOrders[k].status === 'READY');
+            if (keys.length === 0) return;
+            if (!confirm(`तयार झालेल्या सर्व ${keys.length} ऑर्डर्स यादीतून साफ करायच्या का? (मुख्य PC बिलाला काहीही धक्का लागणार नाही)`)) return;
+            const updates = {};
+            keys.forEach(k => { updates[k] = null; });
+            db.ref('kitchen_orders').update(updates).then(() => showToast(`🗑️ ${keys.length} ready orders cleared!`));
+        }
+    </script>
+</body>
+</html>
