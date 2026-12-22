@@ -289,21 +289,12 @@
         </div>
         <div id="captain-offer-banner" style="display:none;background:#fef3c7;border:1.5px solid #f59e0b;color:#78350f;padding:10px 12px;border-radius:12px;margin-bottom:12px;font-size:12.5px;font-weight:800;"></div>
 
-        <div class="sec-card">
-            <div class="sec-title">
-                <span>Left Side (L1 - L15)</span>
-                <span style="font-size:10px;color:#16a34a;">● Running &nbsp; <span style="color:#d97706;">● KOT Done</span></span>
-            </div>
-            <div id="grid-left" class="table-grid"></div>
+        <div id="captain-floor-legend" style="display:flex;justify-content:flex-end;gap:10px;font-size:10.5px;font-weight:800;margin-bottom:8px;padding:0 4px;">
+            <span style="color:#64748b;">○ Blank</span>
+            <span style="color:#16a34a;">● Running</span>
+            <span style="color:#d97706;">● KOT Done</span>
         </div>
-        <div class="sec-card">
-            <div class="sec-title"><span>Right Side (R1 - R15)</span></div>
-            <div id="grid-right" class="table-grid"></div>
-        </div>
-        <div class="sec-card">
-            <div class="sec-title"><span>Parcel / Takeaway (P1 - P10)</span></div>
-            <div id="grid-parcel" class="table-grid"></div>
-        </div>
+        <div id="captain-floor-sections"></div>
     </main>
 
     <!-- VIEW 2: TABLE ORDER ENTRY -->
@@ -753,26 +744,79 @@
             }
         });
 
-        function makeTableCard(t) {
+        const CAP_FP_CACHE_KEY = 'arambh_captain_floor_plan_v1';
+        function makeDefaultCaptainFloorPlan() {
+            const mk = (prefix, count, type) => {
+                const arr = [];
+                for (let i = 1; i <= count; i++) arr.push({ id: prefix + i, seats: type === 'PARCEL' ? 0 : 4, type });
+                return arr;
+            };
+            return {
+                sections: [
+                    { id: 'sec_left', title: 'Left Side (L)', type: 'TABLE', tables: mk('L', 15, 'TABLE') },
+                    { id: 'sec_right', title: 'Right Side (R)', type: 'TABLE', tables: mk('R', 15, 'TABLE') },
+                    { id: 'sec_parcel', title: 'Parcel / Takeaway', type: 'PARCEL', tables: mk('P', 10, 'PARCEL') }
+                ]
+            };
+        }
+
+        let captainFloorPlan = makeDefaultCaptainFloorPlan();
+        try {
+            const cfp = JSON.parse(localStorage.getItem(CAP_FP_CACHE_KEY) || 'null');
+            if (cfp && Array.isArray(cfp.sections) && cfp.sections.length > 0) captainFloorPlan = cfp;
+        } catch (_) {}
+
+        db.ref('hotel_settings/floor_plan').on('value', (snap) => {
+            const val = snap.val();
+            if (val && Array.isArray(val.sections) && val.sections.length > 0) {
+                captainFloorPlan = val;
+                try { localStorage.setItem(CAP_FP_CACHE_KEY, JSON.stringify(val)); } catch (_) {}
+                renderFloor();
+            }
+        });
+
+        function makeTableCard(t, seats) {
             const info = liveTables[t];
             let cls = 't-card';
-            let amtHtml = '<span class="t-sub">Blank</span>';
+            const seatTag = (Number(seats) > 0) ? ` • ${seats}s` : '';
+            let amtHtml = `<span class="t-sub">Blank${seatTag}</span>`;
             if (info && info.total > 0) {
                 cls += (info.state === 'KOT' ? ' kot' : ' running');
                 const statusTxt = info.state === 'KOT' ? 'KOT' : 'RUN';
                 amtHtml = `<span class="t-amt">₹${info.total}</span><span class="t-sub">${info.count || 0} items • ${statusTxt}</span>`;
             }
-            return `<div class="${cls}" onclick="openTable('${t}')"><span class="t-name">${t}</span>${amtHtml}</div>`;
+            const safeAttr = escapeHTML(t).replace(/'/g, "\'");
+            return `<div class="${cls}" onclick="openTable('${safeAttr}')"><span class="t-name">${escapeHTML(t)}</span>${amtHtml}</div>`;
         }
 
         function renderFloor() {
-            let lHtml = '', rHtml = '', pHtml = '';
-            for (let i = 1; i <= 15; i++) lHtml += makeTableCard('L' + i);
-            for (let i = 1; i <= 15; i++) rHtml += makeTableCard('R' + i);
-            for (let i = 1; i <= 10; i++) pHtml += makeTableCard('P' + i);
-            document.getElementById('grid-left').innerHTML = lHtml;
-            document.getElementById('grid-right').innerHTML = rHtml;
-            document.getElementById('grid-parcel').innerHTML = pHtml;
+            const cont = document.getElementById('captain-floor-sections');
+            if (!cont) return;
+            const known = new Set();
+            let html = (captainFloorPlan.sections || []).map(sec => {
+                if (!sec) return '';
+                const rawTbls = Array.isArray(sec.tables) ? sec.tables : (sec.tables && typeof sec.tables === 'object' ? Object.values(sec.tables) : []);
+                const realTbls = rawTbls.filter(t => t && !t.spacer && t.id);
+                if (realTbls.length === 0) return '';
+                const cards = realTbls.map(t => {
+                    known.add(t.id);
+                    return makeTableCard(t.id, t.seats);
+                }).join('');
+                return `<div class="sec-card">
+                    <div class="sec-title"><span>${escapeHTML(sec.title || 'Tables')} (${realTbls.length})</span></div>
+                    <div class="table-grid">${cards}</div>
+                </div>`;
+            }).join('');
+
+            // Safety net: show any running PC table even if removed/not yet synced in floorPlan
+            const orphanActive = Object.keys(liveTables || {}).filter(k => !known.has(k) && liveTables[k] && liveTables[k].total > 0);
+            if (orphanActive.length > 0) {
+                html += `<div class="sec-card" style="border-color:#f59e0b;background:#fffbeb;">
+                    <div class="sec-title"><span style="color:#92400e;">Other Running Tables</span></div>
+                    <div class="table-grid">${orphanActive.map(id => makeTableCard(id, 0)).join('')}</div>
+                </div>`;
+            }
+            cont.innerHTML = html;
         }
         renderFloor();
 
